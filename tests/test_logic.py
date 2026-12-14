@@ -158,5 +158,50 @@ class WindowFit(unittest.TestCase):
             self.assertAlmostEqual(w / h, 1.6, places=2)
 
 
+class Players(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, "bank.json")
+
+    def test_each_player_has_own_credits(self):
+        from casino.bank import Bank
+        b = Bank(self.path)
+        self.assertEqual(b.name, "Ruthie")
+        b.bet(100)
+        mom = b.credits
+        b.add_player("Randy")
+        self.assertEqual(b.name, "Randy")
+        self.assertEqual(b.credits, 1000)
+        b.bet(500)
+        b.switch(0)
+        self.assertEqual(b.credits, mom)
+        again = Bank(self.path)          # survives a restart
+        self.assertEqual([p["name"] for p in again.players], ["Ruthie", "Randy"])
+        self.assertEqual(again.credits, mom)
+        again.switch(1)
+        self.assertEqual(again.credits, 500)
+
+    def test_old_save_moves_to_first_player(self):
+        import json
+        from casino.bank import Bank
+        with open(self.path, "w") as f:
+            json.dump({"credits": 4321, "stats": {"jackpots": 3},
+                       "prefs": {"deck_style": 2}}, f)
+        b = Bank(self.path)
+        self.assertEqual((b.name, b.credits, b.stats["jackpots"]), ("Ruthie", 4321, 3))
+        self.assertEqual(b.prefs["deck_style"], 2)
+
+    def test_names(self):
+        from casino.bank import Bank, clean_name
+        self.assertEqual(clean_name("  Aunt   Bea!!  "), "Aunt Bea")
+        b = Bank(self.path)
+        self.assertIsNone(b.add_player("ruthie"))   # no duplicates
+        self.assertIsNone(b.add_player("   "))
+        b.add_player("Bob")
+        self.assertFalse(b.rename(1, "Ruthie"))
+        self.assertTrue(b.rename(1, "Robert"))
+
+
 if __name__ == "__main__":
     unittest.main()

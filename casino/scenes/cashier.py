@@ -75,10 +75,10 @@ class Cashier(ui.Scene):
         ui.panel(surf, cage, color=(255, 245, 215), border=C.GOLD_DARK, radius=22, alpha=255, width=6)
         ui.text(surf, "CASHIER'S CAGE", 64, (20, 120, 60), center=(cage.centerx, cage.y + 60),
                 kind="serif", outline=2, outline_color=(255, 255, 255))
-        ui.text(surf, "Welcome! How can we help you today?", 38, (90, 50, 20),
-                center=(cage.centerx, cage.y + 135), shadow=False)
         bank = self.app.bank
-        ui.text(surf, "Your balance", 34, (90, 50, 20), center=(cage.centerx, cage.y + 200),
+        ui.text(surf, f"Welcome, {bank.name}! How can we help?", 38, (90, 50, 20),
+                center=(cage.centerx, cage.y + 135), shadow=False)
+        ui.text(surf, f"{bank.name}'s balance", 34, (90, 50, 20), center=(cage.centerx, cage.y + 200),
                 shadow=False)
         ui.text(surf, f"{ui.fmt(bank.credits)} credits", 60, (20, 130, 60),
                 center=(cage.centerx, cage.y + 255), shadow=False)

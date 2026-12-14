@@ -37,6 +37,9 @@ class StatusBar:
                                 color=(190, 40, 50), size=32)
         self.buttons = [self.b_lucky, self.b_lobby, self.b_cash, self.b_sound, self.b_exit]
         self.bg = None
+        # The player's name and credits share one box; touching it switches player.
+        self.meter = pygame.Rect(290, 8, 485, C.STATUS_H - 16)
+        self._meter_down = False
 
     def toggle_sound(self):
         s = self.app.sounds
@@ -49,6 +52,16 @@ class StatusBar:
         for b in self.buttons:
             if b.handle(ev, self.app.sounds):
                 return True
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and \
+                self.meter.collidepoint(ev.pos):
+            self._meter_down = True
+            return True
+        if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1 and self._meter_down:
+            self._meter_down = False
+            if self.meter.collidepoint(ev.pos):
+                self.app.sounds.play("click")
+                self.app.switch_player()
+            return True
         return False
 
     def update(self, dt):
@@ -84,16 +97,40 @@ class StatusBar:
         else:
             ui.text(surf, "Ruthie's Casino", 40, C.GOLD, midleft=(20, C.STATUS_H // 2 - 2),
                     kind="serif", outline=2, outline_color=(90, 30, 0))
-        # credit meter
-        box = pygame.Rect(290, 8, 485, C.STATUS_H - 16)
-        ui.panel(surf, box, color=(5, 5, 20), border=C.GOLD, radius=14, alpha=255, width=3)
-        ui.text(surf, "CREDITS", 24, (255, 230, 150), midleft=(box.x + 16, box.centery),
+        # player name + credit meter (touch it to switch player)
+        box = self.meter
+        mouse = self.app.mouse
+        hot = box.collidepoint(mouse) and not self.app.scene.busy() and not self.app.modal
+        if hot:
+            ui.glow(surf, box, (255, 240, 120), spread=10, radius=16, strength=110)
+        ui.panel(surf, box, color=(20, 10, 40) if hot else (5, 5, 20), border=C.GOLD,
+                 radius=14, alpha=255, width=3)
+        left = pygame.Rect(box.x + 10, box.y + 4, 210, box.h - 8)
+        _person_icon(surf, (left.x + 20, left.centery - 2), C.GOLD)
+        name_r = pygame.Rect(left.x + 38, left.y + 2, left.w - 34, 40)
+        ui.fit_text(surf, self.app.bank.name, 30, (255, 225, 120), name_r, shadow=False)
+        ui.text(surf, "SWITCH PLAYER", 16, (200, 190, 255) if hot else (160, 150, 200),
+                center=(name_r.centerx, left.bottom - 13), shadow=False)
+        pygame.draw.line(surf, (110, 90, 40), (left.right + 4, box.y + 12),
+                         (left.right + 4, box.bottom - 12), 2)
+        num = pygame.Rect(left.right + 12, box.y, box.right - left.right - 24, box.h)
+        size = 54
+        while size > 30 and ui.font(size).size(ui.fmt(self.shown))[0] > num.w:
+            size -= 2
+        ui.text(surf, ui.fmt(self.shown), size, (90, 255, 120),
+                midright=(box.right - 16, box.centery + 1), shadow=False)
+        ui.text(surf, "CREDITS", 13, (255, 230, 150), midright=(box.right - 18, box.y + 11),
                 shadow=False)
-        ui.text(surf, ui.fmt(self.shown), 54, (90, 255, 120),
-                midright=(box.right - 18, box.centery + 1), shadow=False)
         mouse = self.app.mouse
         for b in self.buttons:
             b.draw(surf, mouse)
+
+
+def _person_icon(surf, center, color):
+    """A little head-and-shoulders symbol for the player box."""
+    x, y = center
+    pygame.draw.circle(surf, color, (x, y - 9), 9)
+    pygame.draw.ellipse(surf, color, (x - 15, y + 3, 30, 22))
 
 
 def desktop_size():
@@ -185,6 +222,9 @@ class App:
         self.status = StatusBar(self)
         if self.bank.prefs.get("fullscreen"):
             self.toggle_fullscreen(save=False)
+        if len(self.bank.players) > 1:
+            from .players import PlayerPicker
+            self.modal = PlayerPicker(self, first_time=True)
 
     def _fit_window(self):
         """Shrink the window so the whole casino fits on smaller screens.
@@ -272,6 +312,19 @@ class App:
     def lucky(self):
         return bool(self.bank.prefs.get("lucky_mode", False))
 
+    def switch_player(self):
+        if self.scene.busy():
+            self.toast.show("Finish this game first", 2.0, (255, 200, 120))
+            return
+        from .players import PlayerPicker
+        self.modal = PlayerPicker(self)
+
+    def player_changed(self, announce=True):
+        """Show the new player's own credits straight away (no counting up)."""
+        self.status.shown = float(self.bank.credits)
+        if announce:
+            self.toast.show(f"Hello, {self.bank.name}!", 2.0, (255, 225, 120))
+
     def toggle_lucky(self):
         on = not self.lucky
         self.bank.set_pref("lucky_mode", on)
@@ -317,9 +370,9 @@ class App:
             self.toast.update(dt)
             self.scene.draw(self.screen)
             self.status.draw(self.screen)
-            self.toast.draw(self.screen)
             if self.modal:
                 self.modal.draw(self.screen, self.mouse)
+            self.toast.draw(self.screen)
             pygame.display.flip()
             frames += 1
             if max_frames and frames >= max_frames:

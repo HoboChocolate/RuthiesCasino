@@ -22,8 +22,12 @@ and only used for the sound effects.
   and stops at the cage to do business. Touch her and she'll say something (softly, and
   never when the sound is off). Her voice clips live in `assets/sounds`, and
   `DORIS_VOLUME` in `casino/config.py` sets how loud she is.
-* **Top bar (on every screen)** – your credits, plus LUCKY MODE, LOBBY, CASHIER, SOUND
-  and EXIT buttons.
+* **Top bar (on every screen)** – who's playing and their credits, plus LUCKY MODE,
+  LOBBY, CASHIER, SOUND and EXIT buttons.
+* **Players** – everyone gets their own credits. Touch the name and credits box at the
+  top to switch player, add a new player (big on-screen keyboard) or fix a name. When
+  there's more than one player, the casino asks "Who's playing?" when it opens. Credits
+  saved before players existed belong to Ruthie (`FIRST_PLAYER` in `casino/config.py`).
 * **Cashier's cage** – get more credits, cash out, and see your lucky numbers.
 * **Video poker** – Jacks or Better, Tens or Better, Bonus Poker, Double Bonus,
   Double Double Bonus, Triple Double Bonus, Deuces Wild and Joker Poker, with six

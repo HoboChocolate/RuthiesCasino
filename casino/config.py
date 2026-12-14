@@ -7,6 +7,7 @@ STATUS_H = 92
 FPS = 60
 
 START_CREDITS = 1000          # credits on the very first run
+FIRST_PLAYER = "Ruthie"      # name for the first player (and for credits saved before players)
 SAVE_DIR = os.path.join(os.path.expanduser("~"), ".ruthies_casino")
 SAVE_FILE = os.path.join(SAVE_DIR, "bank.json")
 
