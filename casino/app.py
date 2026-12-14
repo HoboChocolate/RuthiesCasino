@@ -9,6 +9,9 @@ if __name__ == "__main__" and not __package__:
     runpy.run_module("casino.app", run_name="__main__")
     raise SystemExit
 
+import ctypes
+import os
+
 import pygame
 
 from . import config as C
@@ -93,6 +96,62 @@ class StatusBar:
             b.draw(surf, mouse)
 
 
+def desktop_size():
+    """Size of the main monitor; RUTHIE_SCREEN=1366x768 pretends for testing."""
+    import os
+    fake = os.environ.get("RUTHIE_SCREEN", "")
+    if "x" in fake:
+        a, b = fake.lower().split("x", 1)
+        return int(a), int(b)
+    try:
+        sizes = pygame.display.get_desktop_sizes()
+    except (pygame.error, AttributeError):
+        return None
+    return sizes[0] if sizes else None
+
+
+def _sdl_window():
+    """The SDL library pygame is using and its window, or (None, None)."""
+    import ctypes
+    import ctypes.util
+    import glob
+    import os
+    here = os.path.dirname(pygame.__file__)
+    names = (glob.glob(os.path.join(here, "SDL2.dll"))
+             + glob.glob(os.path.join(here, "*", "libSDL2*.dylib"))
+             + glob.glob(os.path.join(os.path.dirname(here), "pygame.libs", "libSDL2-*.so*"))
+             + glob.glob(os.path.join(here, ".dylibs", "libSDL2*.dylib"))
+             + ["libSDL2-2.0.so.0", ctypes.util.find_library("SDL2") or ""])
+    for name in names:
+        if not name:
+            continue
+        try:
+            sdl = ctypes.CDLL(name)
+            sdl.SDL_GetWindowFromID.restype = ctypes.c_void_p
+            sdl.SDL_SetWindowMinimumSize.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+        except (OSError, AttributeError):
+            continue
+        size = pygame.display.get_window_size()
+        w, h = ctypes.c_int(), ctypes.c_int()
+        sdl.SDL_GetWindowSize.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int),
+                                          ctypes.POINTER(ctypes.c_int)]
+        for wid in range(1, 16):
+            handle = sdl.SDL_GetWindowFromID(wid)
+            if handle:
+                sdl.SDL_GetWindowSize(handle, ctypes.byref(w), ctypes.byref(h))
+                if (w.value, h.value) == tuple(size):
+                    return sdl, handle
+    return None, None
+
+
+def fit_size(desk, room=0.88):
+    """Biggest window with the casino's shape that leaves room for the
+    taskbar and title bar. Never bigger than the native 1600x1000."""
+    dw, dh = desk
+    k = min(1.0, dw * 0.96 / C.WIDTH, dh * room / C.HEIGHT)
+    return int(C.WIDTH * k), int(C.HEIGHT * k)
+
+
 class App:
     def __init__(self, start_scene="lobby"):
         pygame.mixer.pre_init(44100, -16, 2, 512)
@@ -106,8 +165,12 @@ class App:
         except (pygame.error, OSError):
             pass
         self.bank = Bank()
+        # Smooth, any-size scaling (pygame's default only scales by whole
+        # numbers, which can't shrink the 1600x1000 casino on a small screen).
+        os.environ.setdefault("PYGAME_FORCE_SCALE", "photo")
         flags = pygame.SCALED | pygame.RESIZABLE
         self.screen = pygame.display.set_mode((C.WIDTH, C.HEIGHT), flags)
+        self._fit_window()
         self.clock = pygame.time.Clock()
         self.sounds = Sounds(self.bank.prefs.get("sound", True))
         self.mouse = (0, 0)
@@ -122,6 +185,40 @@ class App:
         self.status = StatusBar(self)
         if self.bank.prefs.get("fullscreen"):
             self.toggle_fullscreen(save=False)
+
+    def _fit_window(self):
+        """Shrink the window so the whole casino fits on smaller screens.
+
+        The game always draws at 1600x1000 and SCALED stretches it to the
+        window, so a smaller window just makes everything proportionally
+        smaller (mouse clicks are mapped back automatically)."""
+        desk = desktop_size()
+        if not desk:
+            return
+        w, h = fit_size(desk)
+        if (w, h) == (C.WIDTH, C.HEIGHT):
+            return
+        # pygame's SCALED mode won't let the window shrink below 1600x1000,
+        # so lower that limit first (straight through SDL), then resize.
+        sdl, handle = _sdl_window()
+        if sdl is not None:
+            try:
+                sdl.SDL_SetWindowMinimumSize(handle, 480, 300)
+                sdl.SDL_GetRenderer.restype = ctypes.c_void_p
+                sdl.SDL_GetRenderer.argtypes = [ctypes.c_void_p]
+                sdl.SDL_RenderSetIntegerScale.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                renderer = sdl.SDL_GetRenderer(handle)
+                if renderer:
+                    sdl.SDL_RenderSetIntegerScale(renderer, 0)
+            except Exception:
+                pass
+        try:
+            from pygame._sdl2.video import Window
+            win = Window.from_display_module()
+            win.size = (w, h)
+            win.position = ((desk[0] - w) // 2, max(0, (desk[1] - h) // 2 - 20))
+        except Exception:
+            pass
 
     def _make(self, name):
         if name == "lobby":
@@ -158,6 +255,8 @@ class App:
             pygame.display.toggle_fullscreen()
         except pygame.error:
             return
+        if not pygame.display.is_fullscreen():
+            self._fit_window()
         if save:
             self.bank.set_pref("fullscreen", not self.bank.prefs.get("fullscreen", False))
 

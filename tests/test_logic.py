@@ -146,5 +146,17 @@ class Bingo(unittest.TestCase):
         self.assertEqual(len(res), 2)
 
 
+class WindowFit(unittest.TestCase):
+    def test_fits_common_screens(self):
+        from casino.app import fit_size
+        for desk in [(1024, 768), (1280, 720), (1366, 768), (1440, 900),
+                     (1536, 864), (1920, 1080), (2560, 1440), (3840, 2160)]:
+            w, h = fit_size(desk)
+            self.assertLessEqual(w, desk[0])
+            self.assertLess(h, desk[1] * 0.9)
+            self.assertLessEqual((w, h), (1600, 1000))
+            self.assertAlmostEqual(w / h, 1.6, places=2)
+
+
 if __name__ == "__main__":
     unittest.main()

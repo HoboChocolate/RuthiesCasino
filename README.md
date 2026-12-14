@@ -9,6 +9,7 @@ slots, all sharing one bank of credits.
   (To put the icon back, run `./install_desktop_icon.sh`.)
 * **From a terminal:** `python3 ~/RuthiesCasino/ruthies_casino.py`
 * **F11** switches full screen on and off (there's also a FULL SCREEN button on the floor).
+* The window sizes itself to fit the screen, so it works on small laptops (1366x768) up to big monitors, and you can drag its corner to any size.
 
 Needs Python 3 and pygame (`sudo apt install python3-pygame`). Numpy is optional
 and only used for the sound effects.
