@@ -252,6 +252,7 @@ class PokerScene(ui.Scene):
         return False
 
     def update(self, dt):
+        self._warm_cards()
         if self.mode != "play":
             return
         for i in range(5):
@@ -264,6 +265,15 @@ class PokerScene(ui.Scene):
             if self.result_delay <= 0:
                 self._announce()
         self.result_time += dt
+
+    def _warm_cards(self):
+        """Draw the current deck ahead of time, one card a frame, so dealing never stutters."""
+        style = self.app.bank.prefs.get("deck_style", 0)
+        if getattr(self, "_warm_style", None) != style:
+            self._warm_style = style
+            self._warm_todo = [PL.JOKER] + [(r, s) for r in range(14, 1, -1) for s in "SHDC"]
+        if self._warm_todo and not any(t > 0 for t in self.reveal):
+            art.card_face(self._warm_todo.pop(), style, CARD_W, CARD_H)
 
     # ------------------------------------------------------------------ drawing
     def draw(self, surf):

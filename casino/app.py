@@ -213,8 +213,12 @@ class App:
             except Exception:
                 pass
         try:
-            from pygame._sdl2.video import Window
-            win = Window.from_display_module()
+            # Keep this Window object alive for good: pygame remembers it and
+            # hands it out with window events, so letting it be freed crashes.
+            if getattr(self, "_window", None) is None:
+                from pygame._sdl2.video import Window
+                self._window = Window.from_display_module()
+            win = self._window
             win.size = (w, h)
             win.position = ((desk[0] - w) // 2, max(0, (desk[1] - h) // 2 - 20))
         except Exception:
