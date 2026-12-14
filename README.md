@@ -15,8 +15,10 @@ and only used for the sound effects.
 
 ## What's inside
 
-* **Casino floor** – touch a machine to play. The status bar on top always shows
-  your credits, with LOBBY, CASHIER and SOUND buttons.
+* **Casino floor** – touch a machine to play, or the cashier's window set into the back
+  wall. Keep an eye out for Doris, a life-long regular who shuffles by now and then.
+* **Top bar (on every screen)** – your credits, plus LUCKY MODE, LOBBY, CASHIER, SOUND
+  and EXIT buttons.
 * **Cashier's cage** – get more credits, cash out, and see your lucky numbers.
 * **Video poker** – Jacks or Better, Tens or Better, Bonus Poker, Double Bonus,
   Double Double Bonus, Triple Double Bonus, Deuces Wild and Joker Poker, with six
@@ -27,13 +29,20 @@ and only used for the sound effects.
 
 Credits are saved automatically in `~/.ruthies_casino/bank.json`.
 
-## Odds
+## Odds and Lucky Mode
 
-Pay tables are the best "full pay" versions found in real casinos. On top of that,
-`casino/config.py` has a `LUCK` setting per game: after a losing result the game
-sometimes takes one more quiet look (fresh cards, balls or spin). Raise those
-numbers to make the house friendlier, or set them to 0 for straight odds.
-`python3 tools/rtp_check.py` prints rough payback numbers.
+The games play by standard rules: the best "full pay" tables found in real casinos,
+with straight odds. Press **LUCKY MODE** in the top bar to switch on the friendly
+house: after a losing result the game sometimes takes one more quiet look (fresh
+cards, balls or spin). The chances are the `LUCK` numbers in `casino/config.py`.
+`python3 tools/rtp_check.py` prints rough payback numbers (add `lucky` for Lucky Mode).
+
+## Looks
+
+`casino/config.py` picks the machine style (`CABINET_STYLE`: modern, retro or tower)
+and Doris's look (`DORIS_LOOK`: classic, beehive or visor), and how often she strolls by.
+`python3 tools/mockups.py OUT_DIR` draws comparison sheets of all of them, and
+`python3 tools/make_logo.py` redraws the sign in `assets/logo.png`.
 
 ## For developers
 

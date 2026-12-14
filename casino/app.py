@@ -22,13 +22,17 @@ class StatusBar:
         self.app = app
         self.shown = float(app.bank.credits)
         y, h = 10, C.STATUS_H - 20
-        self.b_lobby = ui.Button((1080, y, 170, h), "LOBBY", lambda: app.go("lobby"),
-                                 color=(150, 40, 160), size=32)
-        self.b_cash = ui.Button((1262, y, 190, h), "CASHIER", lambda: app.go("cashier"),
-                                color=(25, 140, 70), size=32)
-        self.b_sound = ui.Button((1464, y, 120, h), "SOUND", self.toggle_sound,
+        self.b_lucky = ui.Button((790, y, 180, h), "LUCKY", app.toggle_lucky,
+                                 color=(40, 120, 70), size=30, sub="MODE OFF")
+        self.b_lobby = ui.Button((982, y, 150, h), "LOBBY", lambda: app.go("lobby"),
+                                 color=(150, 40, 160), size=30)
+        self.b_cash = ui.Button((1144, y, 176, h), "CASHIER", lambda: app.go("cashier"),
+                                color=(25, 140, 70), size=30)
+        self.b_sound = ui.Button((1332, y, 120, h), "SOUND", self.toggle_sound,
                                  color=(60, 90, 160), size=26, sub="ON")
-        self.buttons = [self.b_lobby, self.b_cash, self.b_sound]
+        self.b_exit = ui.Button((1464, y, 124, h), "EXIT", app.ask_quit,
+                                color=(190, 40, 50), size=32)
+        self.buttons = [self.b_lucky, self.b_lobby, self.b_cash, self.b_sound, self.b_exit]
         self.bg = None
 
     def toggle_sound(self):
@@ -56,22 +60,32 @@ class StatusBar:
         busy = self.app.scene.busy()
         self.b_lobby.enabled = not busy and self.app.scene_name != "lobby"
         self.b_cash.enabled = not busy and self.app.scene_name != "cashier"
+        self.b_exit.enabled = not busy
+        self.b_lucky.enabled = not busy
+        lucky = self.app.lucky
+        self.b_lucky.sub = "MODE ON" if lucky else "MODE OFF"
+        self.b_lucky.lit = lucky
+        self.b_lucky.color = (40, 160, 80) if lucky else (70, 90, 80)
         self.b_sound.sub = "ON" if self.app.sounds.enabled else "OFF"
 
     def draw(self, surf):
         if self.bg is None:
-            self.bg = ui.vgradient((C.WIDTH, C.STATUS_H), (70, 20, 90), (35, 8, 50))
+            self.bg = ui.vgradient((C.WIDTH, C.STATUS_H), (55, 18, 72), (25, 6, 38))
         surf.blit(self.bg, (0, 0))
         pygame.draw.line(surf, C.GOLD, (0, C.STATUS_H - 2), (C.WIDTH, C.STATUS_H - 2), 4)
-        ui.text(surf, "Ruthie's Casino", 46, C.GOLD, midleft=(28, C.STATUS_H // 2 - 2),
-                kind="serif", outline=2, outline_color=(90, 30, 0))
+        logo = ui.logo(C.STATUS_H - 8)
+        if logo:
+            surf.blit(logo, (6, 3))
+        else:
+            ui.text(surf, "Ruthie's Casino", 40, C.GOLD, midleft=(20, C.STATUS_H // 2 - 2),
+                    kind="serif", outline=2, outline_color=(90, 30, 0))
         # credit meter
-        box = pygame.Rect(500, 8, 560, C.STATUS_H - 16)
+        box = pygame.Rect(290, 8, 485, C.STATUS_H - 16)
         ui.panel(surf, box, color=(5, 5, 20), border=C.GOLD, radius=14, alpha=255, width=3)
-        ui.text(surf, "CREDITS", 26, (255, 230, 150), midleft=(box.x + 18, box.centery),
+        ui.text(surf, "CREDITS", 24, (255, 230, 150), midleft=(box.x + 16, box.centery),
                 shadow=False)
-        ui.text(surf, ui.fmt(self.shown), 56, (90, 255, 120),
-                midright=(box.right - 20, box.centery + 1), shadow=False)
+        ui.text(surf, ui.fmt(self.shown), 54, (90, 255, 120),
+                midright=(box.right - 18, box.centery + 1), shadow=False)
         mouse = self.app.mouse
         for b in self.buttons:
             b.draw(surf, mouse)
@@ -101,6 +115,7 @@ class App:
         self.scene = None
         self.scene_name = ""
         self.running = True
+        self.modal = None
         self.go(start_scene)
         self.status = StatusBar(self)
         if self.bank.prefs.get("fullscreen"):
@@ -145,6 +160,22 @@ class App:
         self.toast.show("Visit the CASHIER for more credits", 2.5, (255, 140, 140))
         self.sounds.play("lose")
 
+    @property
+    def lucky(self):
+        return bool(self.bank.prefs.get("lucky_mode", False))
+
+    def toggle_lucky(self):
+        on = not self.lucky
+        self.bank.set_pref("lucky_mode", on)
+        if on:
+            self.toast.show("LUCKY MODE IS ON", 2.0, (120, 255, 150))
+        else:
+            self.toast.show("Standard rules", 2.0, C.GOLD)
+
+    def ask_quit(self):
+        self.modal = ui.Confirm("Leave Ruthie's Casino?", "YES, EXIT", self.quit,
+                                detail="Your credits are saved. See you next time!")
+
     def quit(self):
         self.bank.save()
         self.running = False
@@ -165,7 +196,11 @@ class App:
                 else:
                     if ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
                         self.mouse = ev.pos
-                    if not self.status.handle(ev):
+                    if self.modal:
+                        self.modal.handle(ev, self.sounds)
+                        if self.modal and self.modal.done:
+                            self.modal = None
+                    elif not self.status.handle(ev):
                         self.scene.handle(ev)
             if script:
                 script(self, frames)
@@ -175,6 +210,8 @@ class App:
             self.scene.draw(self.screen)
             self.status.draw(self.screen)
             self.toast.draw(self.screen)
+            if self.modal:
+                self.modal.draw(self.screen, self.mouse)
             pygame.display.flip()
             frames += 1
             if max_frames and frames >= max_frames:

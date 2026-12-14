@@ -9,7 +9,7 @@ from ..games import keno_logic as K
 
 COLS, ROWS = 10, 8
 CELL_W, CELL_H = 92, 78
-BOARD_X, BOARD_Y = 40, 112
+BOARD_X, BOARD_Y = 44, 128
 BETS = [1, 2, 5, 10, 25, 50, 100]
 BALL_TIME = 0.16
 
@@ -22,6 +22,8 @@ def cell_rect(n):
 
 class KenoScene(ui.Scene):
     title = "Video Keno"
+    SCREEN = pygame.Rect(22, 106, 1556, 752)
+    glass_rects = (SCREEN,)
 
     def __init__(self, app):
         super().__init__(app)
@@ -122,7 +124,7 @@ class KenoScene(ui.Scene):
             self.app.need_credits()
             return
         self.app.status.shown = self.app.bank.credits
-        self.balls, self.hits_final, self.pay = K.play(self.picks, C.LUCK["keno"], self.power)
+        self.balls, self.hits_final, self.pay = K.play(self.picks, C.luck("keno", self.app.bank.prefs), self.power)
         self.shown = 0
         self.timer = 0.2
         self.hits = 0
@@ -180,9 +182,10 @@ class KenoScene(ui.Scene):
 
     # ------------------------------------------------------------------ drawing
     def draw(self, surf):
-        if not hasattr(self, "_bg"):
-            self._bg = ui.vgradient((C.WIDTH, C.HEIGHT), (120, 50, 170), (45, 15, 80))
-        surf.blit(self._bg, (0, 0))
+        from .. import cabinets
+        surf.blit(cabinets.machine_front(C.CABINET_STYLE, (130, 50, 190), [self.SCREEN],
+                                         (0, 872, C.WIDTH, C.HEIGHT - 872),
+                                         fills=[((100, 40, 150), (35, 12, 70))]), (0, 0))
         drawn = set(self.balls[:self.shown])
         last = self.balls[self.shown - 1] if self.shown else None
         board = pygame.Rect(BOARD_X - 14, BOARD_Y - 14, COLS * CELL_W + 22, ROWS * CELL_H + 22)
@@ -206,8 +209,9 @@ class KenoScene(ui.Scene):
                 pygame.draw.rect(surf, base, r, border_radius=12)
                 col = (40, 30, 90)
             if hit and not picked:
-                pygame.draw.circle(surf, (40, 100, 220), r.center, 34)
-                pygame.draw.circle(surf, (255, 255, 255), r.center, 34, 3)
+                from .. import gfx
+                b = gfx.ball(35, (40, 100, 220))
+                surf.blit(b, b.get_rect(center=r.center))
                 col = C.WHITE
             if n == last:
                 pygame.draw.rect(surf, (255, 60, 60), r.inflate(6, 6), 5, border_radius=14)
@@ -226,7 +230,7 @@ class KenoScene(ui.Scene):
         self.draw_buttons(surf)
 
     def _draw_side(self, surf, last):
-        side = pygame.Rect(990, 98, 570, 662)
+        side = pygame.Rect(992, 116, 566, 648)
         ui.panel(surf, side, color=(15, 10, 45), border=C.GOLD, radius=16, alpha=240)
         spots = len(self.picks)
         table = K.table_for(self.power)
@@ -259,9 +263,9 @@ class KenoScene(ui.Scene):
             cy = side.bottom - 110
             if last is not None:
                 hit = last in self.picks
-                pygame.draw.circle(surf, (255, 255, 255), (side.x + 110, cy), 72)
-                pygame.draw.circle(surf, (40, 200, 90) if hit else (40, 100, 220),
-                                   (side.x + 110, cy), 72, 12)
+                from .. import gfx
+                b = gfx.ball(76, (40, 190, 90) if hit else (40, 100, 220), band=(255, 255, 255))
+                surf.blit(b, b.get_rect(center=(side.x + 110, cy)))
                 ui.text(surf, str(last), 60, (20, 20, 50), center=(side.x + 110, cy), shadow=False)
             ui.text(surf, f"BALL {self.shown} OF 20", 34, C.WHITE, midleft=(side.x + 210, cy - 26))
             ui.text(surf, f"HITS {self.hits}", 44, (120, 255, 150), midleft=(side.x + 210, cy + 26))

@@ -1,43 +1,193 @@
-"""The casino floor: big clickable machines and the cashier's cage."""
+"""The casino floor: lifelike machines, the cashier's cage set into the back wall, and Doris."""
 import math
 import random
 
 import pygame
 
 from .. import art
+from .. import cabinets
 from .. import config as C
+from .. import doris
+from .. import gfx
 from .. import ui
 
+WALL_BOTTOM = 650
+CAGE = pygame.Rect(1170, 250, 390, 400)   # the alcove in the back wall
+CAGE_WINDOW_X = CAGE.centerx              # where Doris stands to do business
+MACH_W, MACH_H, MACH_Y = 300, 564, 400
 
-def floor_background():
-    surf = pygame.Surface((C.WIDTH, C.HEIGHT)).convert()
-    wall_bottom = 640
-    surf.blit(ui.vgradient((C.WIDTH, wall_bottom), (120, 40, 140), (225, 95, 120)), (0, 0))
-    # wall panels with soft pillars
-    for x in range(0, C.WIDTH, 200):
-        pygame.draw.rect(surf, (255, 255, 255), (x + 96, 0, 8, wall_bottom))
-        p = pygame.Surface((8, wall_bottom), pygame.SRCALPHA)
-        p.fill((255, 220, 150, 70))
-        surf.blit(p, (x + 96, 0))
-    # carpet
-    carpet = pygame.Surface((C.WIDTH, C.HEIGHT - wall_bottom)).convert()
-    carpet.fill((185, 35, 60))
+
+def _carpet(w, h):
+    carpet = pygame.Surface((w, h)).convert()
+    carpet.fill((105, 16, 34))
     step = 80
-    for j, y in enumerate(range(0, carpet.get_height() + step, step // 2)):
-        for x in range(-step, C.WIDTH + step, step):
+    for j, y in enumerate(range(0, h + step, step // 2)):
+        for x in range(-step, w + step, step):
             cx = x + (step // 2 if j % 2 else 0)
             pts = [(cx, y - 22), (cx + 22, y), (cx, y + 22), (cx - 22, y)]
-            pygame.draw.polygon(carpet, (235, 175, 50), pts)
-            pygame.draw.polygon(carpet, (30, 150, 150), [(cx, y - 11), (cx + 11, y), (cx, y + 11),
-                                                         (cx - 11, y)])
-            pygame.draw.circle(carpet, (255, 230, 120), (cx + step // 2, y), 4)
-    surf.blit(carpet, (0, wall_bottom))
+            pygame.draw.polygon(carpet, (150, 105, 34), pts)
+            pygame.draw.polygon(carpet, (18, 88, 92), [(cx, y - 11), (cx + 11, y), (cx, y + 11),
+                                                       (cx - 11, y)])
+            pygame.draw.circle(carpet, (175, 140, 70), (cx + step // 2, y), 4)
+    # light falls off toward the back of the room
+    shade = gfx.grad((w, h), [(0, (0, 0, 0, 130)), (0.4, (0, 0, 0, 40)), (1, (0, 0, 0, 0))])
+    carpet.blit(shade, (0, 0))
+    return carpet
+
+
+def floor_background(with_cage=False):
+    surf = pygame.Surface((C.WIDTH, C.HEIGHT)).convert()
+    surf.blit(ui.vgradient((C.WIDTH, WALL_BOTTOM), (70, 24, 84), (150, 62, 88)), (0, 0))
+    # wall panels with soft pillars and warm sconce light
+    for x in range(0, C.WIDTH, 200):
+        pygame.draw.rect(surf, (200, 170, 190), (x + 97, 0, 6, WALL_BOTTOM))
+        spot = gfx.glow_spot(90, (255, 200, 140), 70)
+        surf.blit(spot, (x + 10, 200))
+        pygame.draw.rect(surf, (230, 190, 90), (x + 88, 270, 24, 30), border_radius=6)
+    surf.blit(_carpet(C.WIDTH, C.HEIGHT - WALL_BOTTOM), (0, WALL_BOTTOM))
     sh = pygame.Surface((C.WIDTH, 40), pygame.SRCALPHA)
     for i in range(40):
         pygame.draw.line(sh, (0, 0, 0, 120 - i * 3), (0, i), (C.WIDTH, i))
-    surf.blit(sh, (0, wall_bottom))
-    pygame.draw.rect(surf, (255, 215, 90), (0, wall_bottom - 6, C.WIDTH, 8))
+    surf.blit(sh, (0, WALL_BOTTOM))
+    pygame.draw.rect(surf, (190, 150, 70), (0, WALL_BOTTOM - 6, C.WIDTH, 8))
+    if with_cage:
+        _draw_cage(surf, CAGE)
     return surf
+
+
+def _draw_cage(surf, r):
+    """A cashier's window built into the wall: recess, brass bars and a marble counter."""
+    # recess with side walls in perspective
+    d = 34
+    back = r.inflate(-2 * d, -d).move(0, d // 2)
+    gfx.draw_shadow(surf, r, 16, 18, 150, (0, 6))
+    pygame.draw.rect(surf, (60, 20, 40), r, border_radius=10)
+    pygame.draw.polygon(surf, (45, 14, 30), [r.topleft, back.topleft, back.bottomleft,
+                                             r.bottomleft])
+    pygame.draw.polygon(surf, (45, 14, 30), [r.topright, back.topright, back.bottomright,
+                                             r.bottomright])
+    pygame.draw.polygon(surf, (35, 10, 24), [r.topleft, r.topright, back.topright, back.topleft])
+    surf.blit(gfx.wood(back.size, 4, (110, 58, 30)), back)
+    # money and chips on the back shelf
+    shelf_y = back.y + 175
+    pygame.draw.rect(surf, (70, 36, 18), (back.x, shelf_y, back.w, 12))
+    cols = [(220, 40, 50), (40, 100, 220), (30, 160, 80), (30, 30, 30), (240, 200, 60)]
+    for i, col in enumerate(cols):
+        cx = back.x + 40 + i * (back.w - 80) // 4
+        for k in range(4 + (i * 3) % 4):
+            y = shelf_y - 14 - k * 10
+            pygame.draw.ellipse(surf, ui.darken(col, 40), (cx - 20, y + 3, 40, 13))
+            pygame.draw.ellipse(surf, col, (cx - 20, y, 40, 13))
+    for i in range(3):
+        b = pygame.Rect(back.x + 30 + i * 90, back.y + 40, 70, 34)
+        pygame.draw.rect(surf, (120, 180, 110), b, border_radius=4)
+        pygame.draw.rect(surf, (60, 120, 60), b, 2, border_radius=4)
+        pygame.draw.circle(surf, (60, 120, 60), b.center, 9, 2)
+    # brass bars over the window (upper part only, like a real cage)
+    win = pygame.Rect(back.x, back.y, back.w, 250)
+    for x in range(win.x + 16, win.right, 30):
+        surf.blit(gfx.chrome((8, win.h), 4, base=(215, 175, 70)), (x - 4, win.y))
+    surf.blit(gfx.chrome((win.w, 10), 4, horizontal=False, base=(215, 175, 70)), (win.x, win.y))
+    # the teller gap in the bars
+    gap = pygame.Rect(0, 0, 130, 80)
+    gap.midbottom = (win.centerx, win.bottom)
+    pygame.draw.rect(surf, (110, 58, 30), gap)
+    pygame.draw.rect(surf, (200, 160, 60), gap, 5, border_radius=6)
+    # marble counter
+    counter = pygame.Rect(r.x - 10, win.bottom, r.w + 20, 42)
+    surf.blit(gfx.round_grad(counter.size, [(0, (250, 246, 238)), (0.4, (225, 220, 214)),
+                                            (1, (160, 150, 145))], 8), counter)
+    front = pygame.Rect(r.x, counter.bottom, r.w, r.bottom - counter.bottom)
+    surf.blit(gfx.wood(front.size, 4, (95, 45, 22)), front)
+    for i in range(3):
+        p = pygame.Rect(front.x + 18 + i * (front.w - 36) // 3, front.y + 14,
+                        (front.w - 36) // 3 - 14, front.h - 28)
+        pygame.draw.rect(surf, (75, 34, 16), p, 3, border_radius=6)
+    pygame.draw.rect(surf, (200, 160, 60), r, 4, border_radius=10)
+
+
+class DorisWalker:
+    """Doris shuffles along the back wall now and then, sometimes stopping at the cashier."""
+    SPEED = 42          # pixels per second: a slow amble
+    HEIGHT = 270
+    STEP = 4.0          # pixels walked per animation frame
+
+    def __init__(self, look):
+        self.look = look
+        self.state = "away"
+        self.timer = random.uniform(6, 12)   # first visit comes fairly soon
+        self.x = -200.0
+        self.dir = 1
+        self.dist = 0.0
+        self.plan = []
+        self.warm = 0
+
+    def _new_trip(self):
+        self.dir = random.choice((1, -1))
+        self.x = -220.0 if self.dir > 0 else C.WIDTH + 220.0
+        exit_x = C.WIDTH + 240.0 if self.dir > 0 else -240.0
+        back_x = -240.0 if self.dir > 0 else C.WIDTH + 240.0
+        plan = []
+        if random.random() < 0.45:
+            plan.append(("walk", CAGE_WINDOW_X - 60 * self.dir))
+            plan.append(("cashier", random.uniform(6, 11)))
+            plan.append(("walk", exit_x if random.random() < 0.5 else back_x))
+        else:
+            if random.random() < 0.35:   # a rest stop to catch her breath
+                plan.append(("walk", random.uniform(250, C.WIDTH - 250)))
+                plan.append(("rest", random.uniform(3, 6)))
+            plan.append(("walk", exit_x))
+        self.plan = plan
+        self.state = "walk"
+
+    def update(self, dt):
+        if self.state == "away":
+            if self.warm < doris.FRAMES * 2:   # draw her frames ahead of time, one per tick
+                doris.frame(self.look, self.warm % doris.FRAMES, self.HEIGHT,
+                            1 if self.warm < doris.FRAMES else -1)
+                self.warm += 1
+            self.timer -= dt
+            if self.timer <= 0:
+                self._new_trip()
+            return
+        if not self.plan:
+            self.state = "away"
+            self.timer = random.uniform(*C.DORIS_EVERY)
+            return
+        kind, val = self.plan[0]
+        if kind == "walk":
+            d = 1 if val > self.x else -1
+            self.dir = d
+            step = self.SPEED * dt
+            if abs(val - self.x) <= step:
+                self.x = val
+                self.plan.pop(0)
+            else:
+                self.x += d * step
+                self.dist += step
+        else:
+            if kind == "cashier":
+                self.dir = 1 if CAGE_WINDOW_X >= self.x else -1
+            self.plan[0] = (kind, val - dt)
+            if val - dt <= 0:
+                self.plan.pop(0)
+
+    @property
+    def at_cashier(self):
+        return self.state != "away" and self.plan and self.plan[0][0] == "cashier"
+
+    def draw(self, surf, t):
+        if self.state == "away":
+            return
+        moving = self.plan and self.plan[0][0] == "walk"
+        i = int(self.dist / self.STEP) if moving else 0
+        doris.draw(surf, self.look, int(self.x), WALL_BOTTOM + 8, self.HEIGHT, i, self.dir)
+        if self.at_cashier:
+            b = pygame.Rect(0, 0, 86, 64)
+            b.midbottom = (int(self.x) + 10 * self.dir, WALL_BOTTOM - self.HEIGHT + 10)
+            ui.panel(surf, b, color=(255, 255, 255), border=(60, 60, 60), radius=24, alpha=240,
+                     width=3)
+            ui.text(surf, "$", 46, (30, 140, 60), center=b.center, shadow=False)
 
 
 class Lobby(ui.Scene):
@@ -45,25 +195,42 @@ class Lobby(ui.Scene):
 
     def __init__(self, app):
         super().__init__(app)
-        self.bg = floor_background()
-        self.sparkles = [(random.randrange(C.WIDTH), random.randrange(C.STATUS_H + 10, 600),
-                          random.random() * 6) for _ in range(70)]
-        w, gap, top, h = 340, 36, 250, 570
-        x0 = (C.WIDTH - (4 * w + 3 * gap)) // 2
+        self.bg = floor_background(with_cage=True)
+        self.sparkles = [(random.randrange(C.WIDTH), random.randrange(C.STATUS_H + 10, 380),
+                          random.random() * 6) for _ in range(35)]
+        gap = 50
+        x0 = 50
         self.spots = []
         kinds = [("poker", "VIDEO POKER", (30, 90, 200)), ("keno", "VIDEO KENO", (130, 50, 190)),
-                 ("slots", "SLOTS", (210, 40, 50)), ("cashier", "CASHIER", (20, 140, 80))]
+                 ("slots", "SLOTS", (210, 40, 50))]
         for i, (kind, label, color) in enumerate(kinds):
-            r = pygame.Rect(x0 + i * (w + gap), top, w, h)
+            r = pygame.Rect(x0 + i * (MACH_W + gap), MACH_Y, MACH_W, MACH_H)
             self.spots.append((kind, label, color, r))
+        self.cage_hit = CAGE.inflate(20, 0).union(pygame.Rect(CAGE.x, CAGE.y - 110, CAGE.w, 110))
         self.hover = None
         self.press = None
+        self.cabs = {}
+        self.doris = DorisWalker(C.DORIS_LOOK)
         self.buttons = [
-            ui.Button((C.WIDTH - 560, 915, 260, 70), "FULL SCREEN", app.toggle_fullscreen,
-                      color=(60, 90, 160), size=30),
-            ui.Button((C.WIDTH - 280, 915, 240, 70), "EXIT", app.quit, color=(170, 40, 50),
-                      size=34),
+            ui.Button((1210, 900, 330, 80), "FULL SCREEN", app.toggle_fullscreen,
+                      color=(60, 90, 160), size=32),
         ]
+
+    def _cab(self, kind, label, color):
+        key = (C.CABINET_STYLE, kind)
+        if key not in self.cabs:
+            full = cabinets.cabinet(C.CABINET_STYLE, kind, label, color, 340, 640)
+            sx, sy = MACH_W / 340, MACH_H / 640
+
+            def sc(r):
+                return pygame.Rect(int(r.x * sx), int(r.y * sy), int(r.w * sx), int(r.h * sy))
+
+            cab = dict(full)
+            cab["surf"] = pygame.transform.smoothscale(full["surf"], (MACH_W, MACH_H))
+            cab["screen"] = sc(full["screen"])
+            cab["deck"] = sc(full["deck"])
+            self.cabs[key] = cab
+        return self.cabs[key]
 
     def handle(self, ev):
         if super().handle(ev):
@@ -80,125 +247,121 @@ class Lobby(ui.Scene):
 
     def _spot_at(self, pos):
         for kind, _, _, r in self.spots:
-            if r.inflate(0, 80).move(0, 40).collidepoint(pos):
+            if r.collidepoint(pos):
                 return kind
+        if self.cage_hit.collidepoint(pos):
+            return "cashier"
         return None
+
+    def update(self, dt):
+        self.doris.update(dt)
 
     def draw(self, surf):
         t = self.app.time
         surf.blit(self.bg, (0, 0))
         for x, y, ph in self.sparkles:
-            a = (math.sin(t * 2 + ph) + 1) / 2
+            a = (math.sin(t + ph) + 1) / 2
             if a > 0.6:
                 r = int(2 + 3 * (a - 0.6) / 0.4)
                 pygame.draw.circle(surf, (255, 250, 210), (x, y), r)
-        # title marquee
-        mr = pygame.Rect(330, 112, 940, 112)
-        ui.panel(surf, mr, color=(90, 10, 40), border=C.GOLD, radius=22, alpha=255, width=5)
-        ui.bulbs(surf, mr.inflate(-14, -14), t, spacing=30, r=5)
-        ui.text(surf, "Ruthie's Casino", 74, C.GOLD, center=mr.center, kind="serif",
-                outline=3, outline_color=(110, 30, 0))
         self.hover = self._spot_at(self.app.mouse)
+        # the sign on the wall
+        logo = ui.logo(230)
+        if logo:
+            surf.blit(logo, logo.get_rect(center=(570, 225)))
+        else:
+            ui.text(surf, "Ruthie's Casino", 74, C.GOLD, center=(570, 210), kind="serif",
+                    outline=3, outline_color=(110, 30, 0))
+        self._cashier_sign(surf, t)
+        self.doris.draw(surf, t)
         for kind, label, color, r in self.spots:
-            self._cabinet(surf, kind, label, color, r, t, self.hover == kind)
-        ui.text(surf, "Touch a game to play!", 40, C.WHITE, midleft=(50, 950), outline=2,
-                outline_color=(90, 10, 40))
+            self._machine(surf, kind, label, color, r, t, self.hover == kind)
+        ui.fit_text(surf, "Touch a game to play!", 38, C.WHITE,
+                    pygame.Rect(CAGE.x - 40, 760, CAGE.w + 60, 60), outline=2,
+                    outline_color=(70, 10, 30))
+        ui.fit_text(surf, "Touch the window for credits", 28, (255, 225, 170),
+                    pygame.Rect(CAGE.x - 40, 815, CAGE.w + 60, 50), outline=2,
+                    outline_color=(70, 10, 30))
         self.draw_buttons(surf)
 
-    # ------------------------------------------------------------------
-    def _cabinet(self, surf, kind, label, color, r, t, hover):
-        lift = -8 if hover else 0
-        r = r.move(0, lift)
+    def _cashier_sign(self, surf, t):
+        sign = pygame.Rect(CAGE.x + 20, CAGE.y - 100, CAGE.w - 40, 84)
+        hover = self.hover == "cashier"
         if hover:
-            ui.glow(surf, r, (255, 240, 140), spread=26, radius=30, strength=170)
-        # floor shadow
-        sh = pygame.Surface((r.w + 40, 40), pygame.SRCALPHA)
-        pygame.draw.ellipse(sh, (0, 0, 0, 110), sh.get_rect())
-        surf.blit(sh, (r.x - 20, r.bottom - 18 - lift))
-        if kind == "cashier":
-            self._cage(surf, r, t, hover)
+            ui.glow(surf, CAGE.union(sign), (255, 240, 140), spread=22, radius=20, strength=150)
+        surf.blit(gfx.round_grad(sign.size, [(0, (40, 150, 85)), (1, (10, 80, 40))], 16), sign)
+        pygame.draw.rect(surf, C.GOLD, sign, 4, border_radius=16)
+        ui.bulbs(surf, sign.inflate(-10, -10), t, spacing=26, r=4)
+        ui.text(surf, "CASHIER", 50, C.GOLD, center=sign.center, outline=2,
+                outline_color=(0, 60, 20))
+
+    # ------------------------------------------------------------------
+    def _machine(self, surf, kind, label, color, r, t, hover):
+        cab = self._cab(kind, label, color)
+        gfx.draw_shadow(surf, pygame.Rect(r.x - 6, r.bottom - 26, r.w + 12, 34), 16, 20, 170,
+                        (0, 0), ellipse=True)
+        if hover:
+            ui.glow(surf, r, (255, 240, 140), spread=24, radius=30, strength=150)
+        surf.blit(cab["surf"], r)
+        scr = cab["screen"].move(r.topleft)
+        pygame.draw.rect(surf, (20, 40, 70), scr, border_radius=8)
+        if kind == "poker":
+            self._screen_poker(surf, scr, t)
+        elif kind == "keno":
+            self._screen_keno(surf, scr, t)
         else:
-            body = ui.rounded_gradient(r.size, ui.lighten(color, 70), ui.darken(color, 30), 26)
-            surf.blit(body, r)
-            pygame.draw.rect(surf, C.GOLD, r, 5, border_radius=26)
-            # marquee top
-            top = pygame.Rect(r.x + 18, r.y + 16, r.w - 36, 88)
-            ui.panel(surf, top, color=(255, 245, 210), border=C.GOLD_DARK, radius=16, alpha=255)
-            ui.bulbs(surf, top.inflate(-8, -8), t + r.x, spacing=26, r=4,
-                     color_on=(255, 90, 90), color_off=(150, 60, 60))
-            ui.fit_text(surf, label, 42, color, top.inflate(-30, 0), outline=2,
-                        outline_color=(255, 255, 255))
-            screen = pygame.Rect(r.x + 26, r.y + 122, r.w - 52, 270)
-            pygame.draw.rect(surf, (10, 10, 30), screen.inflate(12, 12), border_radius=14)
-            pygame.draw.rect(surf, (20, 40, 70), screen, border_radius=10)
-            if kind == "poker":
-                self._screen_poker(surf, screen, t)
-            elif kind == "keno":
-                self._screen_keno(surf, screen, t)
-            else:
-                self._screen_slots(surf, screen, t, r)
-            # button deck
-            deck = pygame.Rect(r.x + 18, screen.bottom + 26, r.w - 36, 70)
-            pygame.draw.rect(surf, ui.darken(color, 50), deck, border_radius=12)
-            cols = [(255, 220, 60), (255, 90, 90), (90, 220, 120), (90, 170, 255)]
-            for i in range(4):
-                b = pygame.Rect(deck.x + 14 + i * (deck.w - 28) // 4, deck.y + 16,
-                                (deck.w - 28) // 4 - 12, 38)
-                lit = int(t * 3 + i) % 4 == 0
-                pygame.draw.rect(surf, ui.lighten(cols[i], 40) if lit else cols[i], b,
-                                 border_radius=8)
-            # base
-            base = pygame.Rect(r.x + 10, deck.bottom + 16, r.w - 20, r.bottom - deck.bottom - 26)
-            pygame.draw.rect(surf, ui.darken(color, 60), base, border_radius=14)
-            ui.text(surf, "PLAY", 38, (255, 240, 200), center=base.center, outline=2,
-                    outline_color=ui.darken(color, 90))
-        plate = pygame.Rect(r.x + 20, r.bottom + 14, r.w - 40, 60)
-        ui.panel(surf, plate, color=(40, 10, 50), border=C.GOLD, radius=14, alpha=245)
-        ui.fit_text(surf, label, 38, C.GOLD if not hover else (255, 255, 255), plate)
+            self._screen_slots(surf, scr, t)
+        lit = int(t * 1.5 + r.x) % 4
+        cabinets.draw_overlay(surf, cab, r.topleft, t, lit_index=lit)
+        if cab.get("handle"):
+            pull = max(0.0, math.sin(t * 0.65)) ** 12
+            cabinets.draw_handle(surf, cab, r.topleft, t, pull)
 
     def _screen_poker(self, surf, s, t):
         style = self.app.bank.prefs.get("deck_style", 0)
         cards = [(10, "S"), (11, "S"), (12, "S"), (13, "S"), (14, "S")]
-        cw, ch = 54, 78
+        cw = min(54, (s.w - 44) // 5)
+        ch = int(cw * 1.45)
         x0 = s.centerx - (5 * cw + 4 * 6) // 2
         for i, c in enumerate(cards):
             img = art.card_face(c, style, cw, ch)
-            surf.blit(img, (x0 + i * (cw + 6), s.y + 50))
-        if int(t * 2) % 2:
-            ui.text(surf, "ROYAL FLUSH!", 30, C.GOLD, center=(s.centerx, s.y + 175), shadow=False)
-        ui.text(surf, "WIN 4,000", 26, (120, 255, 140), center=(s.centerx, s.y + 220),
+            surf.blit(img, (x0 + i * (cw + 6), s.y + 44))
+        if int(t) % 2:
+            ui.text(surf, "ROYAL FLUSH!", 26, C.GOLD, center=(s.centerx, s.y + 44 + ch + 34),
+                    shadow=False)
+        ui.text(surf, "WIN 4,000", 24, (120, 255, 140), center=(s.centerx, s.y + 44 + ch + 74),
                 shadow=False)
-        ui.text(surf, "JACKS OR BETTER", 18, (200, 220, 255), center=(s.centerx, s.y + 22),
+        ui.text(surf, "JACKS OR BETTER", 17, (200, 220, 255), center=(s.centerx, s.y + 22),
                 shadow=False)
 
     def _screen_keno(self, surf, s, t):
         cols, rows = 10, 8
-        cw, ch = (s.w - 20) // cols, (s.h - 70) // rows
+        cw, ch = (s.w - 16) // cols, (s.h - 62) // rows
         lit = {3, 7, 12, 19, 24, 33, 38, 41, 46, 52, 57, 63, 66, 71, 75, 79}
         hit = {12, 33, 46, 66}
-        blink = int(t * 2.5)
+        blink = int(t * 1.25)
         for n in range(1, 81):
             i = n - 1
-            cell = pygame.Rect(s.x + 10 + (i % cols) * cw, s.y + 10 + (i // cols) * ch, cw - 3, ch - 3)
+            cell = pygame.Rect(s.x + 8 + (i % cols) * cw, s.y + 8 + (i // cols) * ch, cw - 3, ch - 3)
             col = (60, 70, 110)
             if n in hit and blink % 2:
                 col = (60, 220, 100)
             elif n in lit:
                 col = (240, 200, 60)
             pygame.draw.rect(surf, col, cell, border_radius=4)
-            f = ui.font(13).render(str(n), True, (255, 255, 255))
+            f = ui.font(12).render(str(n), True, (255, 255, 255))
             surf.blit(f, f.get_rect(center=cell.center))
         for i, n in enumerate([12, 46, 33, 66]):
-            c = (s.x + 60 + i * 70, s.bottom - 30)
-            pygame.draw.circle(surf, (255, 255, 255), c, 24)
-            pygame.draw.circle(surf, (40, 110, 220), c, 24, 5)
-            ui.text(surf, str(n), 20, (20, 20, 60), center=c, shadow=False)
+            c = (s.x + s.w // 2 + int((i - 1.5) * (s.w - 60) / 4), s.bottom - 27)
+            pygame.draw.circle(surf, (255, 255, 255), c, 20)
+            pygame.draw.circle(surf, (40, 110, 220), c, 20, 4)
+            ui.text(surf, str(n), 18, (20, 20, 60), center=c, shadow=False)
 
-    def _screen_slots(self, surf, s, t, r):
-        pygame.draw.rect(surf, (255, 250, 235), s, border_radius=10)
+    def _screen_slots(self, surf, s, t):
+        pygame.draw.rect(surf, (255, 250, 235), s, border_radius=8)
         rw = (s.w - 40) // 3
         syms = ["seven", "seven", "seven"]
-        if int(t) % 4 == 3:
+        if int(t / 2) % 4 == 3:
             syms = ["cherry", "bar3", "bell"]
         for i in range(3):
             reel = pygame.Rect(s.x + 10 + i * (rw + 10), s.y + 10, rw, s.h - 20)
@@ -206,44 +369,3 @@ class Lobby(ui.Scene):
             img = art.symbol(syms[i], rw - 10)
             surf.blit(img, img.get_rect(center=reel.center))
         pygame.draw.line(surf, (230, 30, 40), (s.x + 4, s.centery), (s.right - 4, s.centery), 3)
-        # handle
-        kx = r.right + 6
-        top = r.y + 150 + int(30 * max(0, math.sin(t * 1.3)) ** 8)
-        pygame.draw.rect(surf, (170, 170, 180), (kx, r.y + 150, 14, 200), border_radius=6)
-        pygame.draw.line(surf, (200, 200, 210), (kx + 7, r.y + 320), (kx + 7, top), 10)
-        pygame.draw.circle(surf, (230, 30, 40), (kx + 7, top), 22)
-        pygame.draw.circle(surf, (255, 140, 140), (kx + 1, top - 6), 7)
-
-    def _cage(self, surf, r, t, hover):
-        # booth
-        body = ui.rounded_gradient(r.size, (250, 230, 190), (200, 160, 100), 20)
-        surf.blit(body, r)
-        pygame.draw.rect(surf, C.GOLD_DARK, r, 5, border_radius=20)
-        sign = pygame.Rect(r.x + 20, r.y + 16, r.w - 40, 88)
-        ui.panel(surf, sign, color=(20, 110, 60), border=C.GOLD, radius=14, alpha=255)
-        ui.bulbs(surf, sign.inflate(-8, -8), t, spacing=26, r=4)
-        ui.text(surf, "CASHIER", 46, C.GOLD, center=sign.center, outline=2,
-                outline_color=(0, 60, 20))
-        win = pygame.Rect(r.x + 30, r.y + 124, r.w - 60, 280)
-        pygame.draw.rect(surf, (255, 248, 220), win, border_radius=10)
-        # friendly cashier: stacks of chips and money behind the bars
-        colors = [(220, 40, 50), (40, 100, 220), (30, 160, 80), (30, 30, 30), (240, 200, 60)]
-        for i, col in enumerate(colors):
-            cx = win.x + 40 + i * (win.w - 80) // 4
-            for k in range(5 + (i * 3) % 4):
-                y = win.bottom - 30 - k * 12
-                pygame.draw.ellipse(surf, ui.darken(col, 40), (cx - 24, y + 4, 48, 16))
-                pygame.draw.ellipse(surf, col, (cx - 24, y, 48, 16))
-                pygame.draw.ellipse(surf, (255, 255, 255), (cx - 12, y + 4, 24, 8), 2)
-        ui.text(surf, "$", 120, (40, 160, 70), center=(win.centerx, win.y + 90), outline=3,
-                outline_color=(255, 255, 255))
-        for x in range(win.x + 14, win.right, 28):
-            pygame.draw.line(surf, (200, 160, 40), (x, win.y), (x, win.bottom), 5)
-        pygame.draw.rect(surf, (200, 160, 40), win, 6, border_radius=10)
-        counter = pygame.Rect(r.x + 10, win.bottom + 10, r.w - 20, 50)
-        pygame.draw.rect(surf, (130, 70, 30), counter, border_radius=10)
-        pygame.draw.rect(surf, (90, 45, 15), counter, 3, border_radius=10)
-        lower = pygame.Rect(r.x + 10, counter.bottom + 10, r.w - 20, r.bottom - counter.bottom - 20)
-        pygame.draw.rect(surf, (160, 95, 45), lower, border_radius=12)
-        ui.text(surf, "GET CREDITS", 30, (255, 240, 200), center=lower.center, outline=2,
-                outline_color=(90, 45, 15))

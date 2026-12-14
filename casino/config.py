@@ -10,16 +10,26 @@ START_CREDITS = 1000          # credits on the very first run
 SAVE_DIR = os.path.join(os.path.expanduser("~"), ".ruthies_casino")
 SAVE_FILE = os.path.join(SAVE_DIR, "bank.json")
 
-# "Friendly house" settings. After a losing result, this is the chance the game
-# quietly takes one more look (fresh cards, fresh balls, a fresh spin). The pay
-# tables are already the best real-casino versions, so this tips things a little
-# further in the player's favor without anything looking different on screen.
-# 0.0 = straight odds.
+# Standard rules are the default: real full-pay casino tables, straight odds.
+# LUCKY MODE (the button in the top bar) turns on the "friendly house": after a
+# losing result, this is the chance the game quietly takes one more look (fresh
+# cards, fresh balls, a fresh spin). Nothing looks different on screen.
 LUCK = {
     "poker": 0.25,
     "keno": 0.05,
     "slots": 0.03,
 }
+
+
+def luck(game, prefs):
+    """The extra-chance for a game: only when Lucky Mode is switched on."""
+    return LUCK.get(game, 0.0) if prefs.get("lucky_mode", False) else 0.0
+
+# Look of the game machines ("modern", "retro" or "tower") and of Doris
+# ("classic", "beehive" or "visor").
+CABINET_STYLE = "retro"
+DORIS_LOOK = "beehive"
+DORIS_EVERY = (25, 70)     # seconds between Doris's strolls (random in this range)
 
 # Colors: a bright, warm casino floor.
 GOLD = (255, 205, 60)

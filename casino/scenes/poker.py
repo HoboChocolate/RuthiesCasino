@@ -180,7 +180,7 @@ class PokerScene(ui.Scene):
             self.app.need_credits()
             return
         self.app.status.shown = self.app.bank.credits
-        self.round = PL.PokerRound(self.variant, C.LUCK["poker"])
+        self.round = PL.PokerRound(self.variant, C.luck("poker", self.app.bank.prefs))
         self.hand = list(self.round.hand)
         self.holds = auto_holds(self.hand, self.variant)
         self.reveal = [0.12 + i * 0.1 for i in range(5)]
@@ -273,10 +273,21 @@ class PokerScene(ui.Scene):
         else:
             self._draw_play(surf)
 
+    SCREEN = pygame.Rect(26, 106, 1548, 752)
+    MENU_SCREEN = pygame.Rect(26, 106, 1548, 880)
+
+    @property
+    def glass_rects(self):
+        return (self.SCREEN if self.mode == "play" else self.MENU_SCREEN,)
+
     def _bg(self):
-        if not hasattr(self, "_bgs"):
-            self._bgs = ui.vgradient((C.WIDTH, C.HEIGHT), (35, 70, 170), (15, 25, 90))
-        return self._bgs
+        from .. import cabinets
+        if self.mode == "play":
+            return cabinets.machine_front(C.CABINET_STYLE, (30, 90, 200), [self.SCREEN],
+                                          (0, 872, C.WIDTH, C.HEIGHT - 872),
+                                          fills=[((35, 70, 170), (12, 20, 80))])
+        return cabinets.machine_front(C.CABINET_STYLE, (30, 90, 200), [self.MENU_SCREEN], None,
+                                      fills=[((35, 70, 170), (12, 20, 80))])
 
     def _draw_menu(self, surf):
         ui.text(surf, "Choose Your Video Poker Game", 54, C.GOLD, center=(C.WIDTH // 2, 145),
@@ -328,7 +339,7 @@ class PokerScene(ui.Scene):
 
     def _draw_paytable(self, surf):
         v = self.variant
-        box = pygame.Rect(40, 104, C.WIDTH - 80, 240)
+        box = pygame.Rect(44, 118, C.WIDTH - 88, 228)
         ui.panel(surf, box, color=(10, 15, 60), border=C.GOLD, radius=16, alpha=235)
         rows = v.table
         half = (len(rows) + 1) // 2

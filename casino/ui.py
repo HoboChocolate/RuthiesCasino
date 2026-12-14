@@ -142,7 +142,7 @@ def glow(surf, rect, color, spread=18, radius=24, strength=120):
 
 
 def bulbs(surf, rect, t, color_on=(255, 240, 150), color_off=(150, 110, 40), spacing=28,
-          r=6, speed=6):
+          r=6, speed=3):
     """Chasing marquee lights around a rectangle."""
     rect = pygame.Rect(rect)
     pts = []
@@ -156,7 +156,8 @@ def bulbs(surf, rect, t, color_on=(255, 240, 150), color_off=(150, 110, 40), spa
         pts.append((rect.left, y))
     phase = int(t * speed)
     for i, p in enumerate(pts):
-        on = (i + phase) % 3 != 0
+        # Every other bulb stays steadily lit; only half of them chase.
+        on = i % 2 == 0 or ((i // 2 + phase) % 3 != 0)
         if on:
             pygame.draw.circle(surf, (255, 255, 220), p, r + 3)
         pygame.draw.circle(surf, color_on if on else color_off, p, r)
@@ -189,17 +190,34 @@ class Button:
     def _face(self, state):
         key = (state, self.color, self.rect.size)
         if key not in self._cache:
+            from . import gfx
             base = self.color
-            if state == "off":
-                base = (110, 110, 120)
-            elif state == "hover":
-                base = lighten(base, 30)
-            elif state == "down":
-                base = darken(base, 30)
+            if state == "hover":
+                base = lighten(base, 25)
             elif state == "lit":
-                base = lighten(base, 55)
-            self._cache[key] = rounded_gradient(self.rect.size, lighten(base, 55), darken(base, 25),
-                                                self.radius)
+                base = lighten(base, 45)
+            self._cache[key] = gfx.glossy_button(self.rect.size, base, radius=self._radius(),
+                                                 pressed=state == "down", dim=state == "off")
+        return self._cache[key]
+
+    def _radius(self):
+        return min(self.radius + 8, self.rect.h // 2, self.rect.w // 2)
+
+    def _shadow(self):
+        key = ("shadow", self.rect.size)
+        if key not in self._cache:
+            from . import gfx
+            self._cache[key] = gfx.soft_shadow(self.rect.size, self._radius(), 10, 120)
+        return self._cache[key]
+
+    def _glow(self):
+        key = ("glow", self.rect.size)
+        if key not in self._cache:
+            from . import gfx
+            sh, off = gfx.soft_shadow(self.rect.inflate(10, 10).size, self._radius() + 5, 18, 200)
+            sh = sh.copy()
+            sh.fill((255, 235, 120, 0), special_flags=pygame.BLEND_RGBA_ADD)
+            self._cache[key] = (sh, (off[0] - 5, off[1] - 5))
         return self._cache[key]
 
     def draw(self, surf, mouse=None):
@@ -210,22 +228,22 @@ class Button:
                                                  "lit" if self.lit else
                                                  "hover" if hover else "up")
         r = self.rect.move(0, 3 if state == "down" else 0)
-        shadow = pygame.Surface((self.rect.w, self.rect.h), pygame.SRCALPHA)
-        pygame.draw.rect(shadow, (0, 0, 0, 90), shadow.get_rect(), border_radius=self.radius)
-        surf.blit(shadow, self.rect.move(3, 6))
+        sh, (ox, oy) = self._shadow()
+        surf.blit(sh, (self.rect.x + ox, self.rect.y + oy + (3 if state == "down" else 6)))
         if self.lit and self.enabled:
-            glow(surf, r, (255, 240, 120), spread=14, radius=self.radius)
+            g, (gx, gy) = self._glow()
+            surf.blit(g, (r.x + gx, r.y + gy))
         surf.blit(self._face(state), r)
-        pygame.draw.rect(surf, (255, 255, 255) if hover else darken(self.color, 60), r, 3,
-                         border_radius=self.radius)
-        tc = self.text_color if self.enabled else (200, 200, 205)
+        if hover:
+            pygame.draw.rect(surf, (255, 255, 255), r, 2, border_radius=self._radius())
+        tc = self.text_color if self.enabled else (215, 215, 220)
         if self.sub:
-            top = pygame.Rect(r.x, r.y + 4, r.w, r.h * 0.6)
+            top = pygame.Rect(r.x + 6, r.y + 4, r.w - 12, r.h * 0.6)
             fit_text(surf, self.label, self.size, tc, top)
-            bot = pygame.Rect(r.x, r.y + r.h * 0.55, r.w, r.h * 0.4)
+            bot = pygame.Rect(r.x + 6, r.y + r.h * 0.55, r.w - 12, r.h * 0.4)
             fit_text(surf, self.sub, int(self.size * 0.55), tc, bot, kind="bold")
         else:
-            fit_text(surf, self.label, self.size, tc, r)
+            fit_text(surf, self.label, self.size, tc, r.inflate(-12, 0))
 
     def handle(self, ev, sounds=None):
         """Returns True if the event was used by this button."""
@@ -268,7 +286,13 @@ class Scene:
     def draw(self, surf):
         pass
 
+    glass_rects = ()
+
     def draw_buttons(self, surf):
+        if self.glass_rects:
+            from . import cabinets
+            for r in self.glass_rects:
+                cabinets.glass(surf, r, curved=C.CABINET_STYLE == "tower")
         mouse = self.app.mouse
         for b in self.buttons:
             b.draw(surf, mouse)
@@ -301,3 +325,62 @@ class Toast:
         r.center = center
         panel(surf, r, color=(20, 10, 50), alpha=235, border=self.color, width=5)
         text(surf, self.msg, 54, self.color, center=r.center)
+
+
+_logo = {}
+
+
+def logo(height):
+    """The Ruthie's Casino sign (assets/logo.png) scaled to a height; None if missing."""
+    if height not in _logo:
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "assets", "logo.png")
+        try:
+            img = pygame.image.load(path).convert_alpha()
+            w = int(img.get_width() * height / img.get_height())
+            _logo[height] = pygame.transform.smoothscale(img, (w, height))
+        except (pygame.error, OSError):
+            _logo[height] = None
+    return _logo[height]
+
+
+class Confirm:
+    """A big yes/no box in the middle of the screen."""
+
+    def __init__(self, question, yes_label, on_yes, no_label="NO, STAY", detail=""):
+        self.question = question
+        self.detail = detail
+        self.on_yes = on_yes
+        self.box = pygame.Rect(0, 0, 900, 420)
+        self.box.center = (C.WIDTH // 2, C.HEIGHT // 2 + 20)
+        self.done = False
+        b = self.box
+        self.b_yes = Button((b.x + 60, b.bottom - 150, 370, 110), yes_label, self._yes,
+                            color=(190, 40, 50), size=40)
+        self.b_no = Button((b.right - 430, b.bottom - 150, 370, 110), no_label, self._no,
+                           color=(25, 140, 70), size=40)
+
+    def _yes(self):
+        self.done = True
+        self.on_yes()
+
+    def _no(self):
+        self.done = True
+
+    def handle(self, ev, sounds=None):
+        for b in (self.b_yes, self.b_no):
+            if b.handle(ev, sounds):
+                return True
+        return True  # nothing behind the box can be touched
+
+    def draw(self, surf, mouse):
+        shade = pygame.Surface((C.WIDTH, C.HEIGHT), pygame.SRCALPHA)
+        shade.fill((0, 0, 0, 150))
+        surf.blit(shade, (0, 0))
+        panel(surf, self.box, color=(40, 15, 60), border=C.GOLD, radius=28, alpha=250, width=5)
+        text(surf, self.question, 52, C.WHITE, center=(self.box.centerx, self.box.y + 80))
+        if self.detail:
+            wrap_text(surf, self.detail, 32, (255, 230, 170),
+                      pygame.Rect(self.box.x + 40, self.box.y + 120, self.box.w - 80, 110))
+        self.b_yes.draw(surf, mouse)
+        self.b_no.draw(surf, mouse)

@@ -19,7 +19,8 @@ class Bank:
             "games_played": 0,
             "jackpots": 0,
         }
-        self.prefs = {"sound": True, "deck_style": 0, "fullscreen": False}
+        self.prefs = {"sound": True, "deck_style": 0, "fullscreen": False,
+                      "lucky_mode": False}
         self.load()
 
     # ----- persistence -----
