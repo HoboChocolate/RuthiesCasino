@@ -5,6 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from casino import config as C  # noqa: E402
 from casino.games import keno_logic as K  # noqa: E402
 from casino.games import poker_logic as PL  # noqa: E402
 from casino.games import slots_logic as SL  # noqa: E402
@@ -80,7 +81,14 @@ class Poker(unittest.TestCase):
         v = V["jacks"]
         self.assertEqual(v.payout("royal", 5), 4000)
         self.assertEqual(v.payout("royal", 4), 1000)
-        self.assertEqual(v.payout("full_house", 5), 45)
+        self.assertEqual(v.payout("full_house", 5), 40)              # standard 8/5
+        self.assertEqual(v.payout("full_house", 5, lucky=True), 45)  # Lucky: full pay 9/6
+
+    def test_lucky_never_pays_less(self):
+        for v in PL.VARIANTS:
+            self.assertNotEqual(v.table, v.lucky_table, v.key)
+            for cat, pay in v.table:
+                self.assertGreaterEqual(v.lucky_pays[cat], pay, (v.key, cat))
 
     def test_round(self):
         r = PL.PokerRound(V["joker"], luck=1.0)
@@ -91,12 +99,17 @@ class Poker(unittest.TestCase):
 
 class Keno(unittest.TestCase):
     def test_rates(self):
+        luck = C.LUCK["keno"]
         for s in range(2, 11):
-            self.assertTrue(0.9 < K.return_rate(s) < 1.05, s)
-            self.assertTrue(0.9 < K.return_rate(s, True) < 1.05, s)
+            for power in (False, True):
+                std = K.return_rate(s, power)
+                lucky = K.return_rate(s, power, True, luck)
+                self.assertTrue(0.85 < std < 0.92, (s, power, std))
+                self.assertTrue(0.97 < lucky < 1.06, (s, power, lucky))
+                self.assertGreater(lucky - std, 0.07, (s, power))
 
     def test_zero_hits_never_pay(self):
-        for table in (K.PAYTABLE, K.POWER_PAYTABLE):
+        for table in K.ALL_TABLES:
             for spots, pays in table.items():
                 self.assertNotIn(0, pays, spots)
 
@@ -108,7 +121,8 @@ class Keno(unittest.TestCase):
 class Slots(unittest.TestCase):
     def test_rates(self):
         for m in SL.MACHINES:
-            self.assertTrue(0.95 < m.return_rate() < 1.03, m.name)
+            self.assertTrue(0.88 < m.payback() < 0.92, m.name)
+            self.assertTrue(1.0 < m.payback(lucky=True) < 1.05, m.name)
 
     def test_wild(self):
         m = SL.MACHINES_BY_KEY["doubler"]
@@ -144,6 +158,18 @@ class Bingo(unittest.TestCase):
         balls, res = B.play([B.make_card(), B.make_card()], 2, luck=0.5)
         self.assertEqual(len(set(balls)), B.CALLS)
         self.assertEqual(len(res), 2)
+
+
+class LuckyStandsOut(unittest.TestCase):
+    def test_bingo_lucky_pays_at_least_standard(self):
+        from casino.games import bingo_logic as B
+        self.assertNotEqual(B.PAYS, B.LUCKY_PAYS)
+        for name, pay in B.PAYS:
+            self.assertGreaterEqual(B.LUCKY_PAY[name], pay, name)
+
+    def test_luck_only_with_lucky_mode(self):
+        self.assertEqual(C.luck("keno", {"lucky_mode": False}), 0.0)
+        self.assertGreater(C.luck("keno", {"lucky_mode": True}), 0.0)
 
 
 class WindowFit(unittest.TestCase):

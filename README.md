@@ -46,11 +46,21 @@ Credits are saved automatically in `~/.ruthies_casino/bank.json`.
 
 ## Odds and Lucky Mode
 
-The games play by standard rules: the best "full pay" tables found in real casinos,
-with straight odds. Press **LUCKY MODE** in the top bar to switch on the friendly
-house: after a losing result the game sometimes takes one more quiet look (fresh
-cards, balls or spin). The chances are the `LUCK` numbers in `casino/config.py`.
-`python3 tools/rtp_check.py` prints rough payback numbers (add `lucky` for Lucky Mode).
+Standard play is set like a friendly real casino: "short pay" video poker tables
+(for example 8/5 Jacks or Better), and keno, slots and bingo paying back about 90%.
+Press **LUCKY MODE** in the top bar to switch on the friendly house, which pays back
+about 100-104%:
+
+* **Video poker:** the full-pay tables (9/6 Jacks or Better and friends), and a losing
+  draw sometimes gets a second look.
+* **Keno and bingo:** bigger pays on the pay table, and a losing game sometimes gets
+  a fresh draw.
+* **Slots:** the reels hit more often.
+
+The pay tables on screen change with the switch. Tuning lives in `LUCK` in
+`casino/config.py`, the keno and bingo tables, the poker `short` tables, and each slot
+machine's `tight` and `boost`. `python3 tools/rtp_check.py` prints the paybacks (add
+`lucky` for Lucky Mode).
 
 ## Looks
 

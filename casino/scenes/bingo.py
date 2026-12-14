@@ -298,7 +298,7 @@ class BingoScene(ui.Scene):
         ui.panel(surf, area, color=(15, 8, 35), border=C.GOLD, radius=14, alpha=240)
         ui.text(surf, "PAYS FOR EACH CARD", 30, C.GOLD, center=(area.centerx, area.y + 30))
         best = {r[0] for r in self.results if r[2]}
-        for i, (name, mult) in enumerate(B.PAYS):
+        for i, (name, mult) in enumerate(B.pays_for(self.app.lucky)):
             y = area.y + 78 + i * 48
             if name in best:
                 pygame.draw.rect(surf, (40, 160, 80), (area.x + 14, y - 22, area.w - 28, 44),

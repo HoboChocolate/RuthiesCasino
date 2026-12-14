@@ -247,7 +247,7 @@ class KenoScene(ui.Scene):
         side = pygame.Rect(992, 116, 566, 648)
         ui.panel(surf, side, color=(15, 10, 45), border=C.GOLD, radius=16, alpha=240)
         spots = len(self.picks)
-        table = K.table_for(self.power)
+        table = K.table_for(self.power, self.app.lucky)
         if spots:
             ui.text(surf, f"PAYS FOR {spots} SPOT{'S' if spots > 1 else ''}", 34, C.GOLD,
                     center=(side.centerx, side.y + 34))

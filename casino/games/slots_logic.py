@@ -69,13 +69,38 @@ class Machine:
     def bet_for(self, coins):
         return coins * len(self.lines)
 
+    # Like real slots, how often the reels land on a win is set inside the machine.
+    # Standard play: now and then a win is replaced by a fresh spin (about 90% back).
+    # Lucky Mode (luck > 0): now and then a loss gets a fresh spin (about 102% back).
+    tight = 0.13
+    boost = 0.03
+
     def spin(self, coins, luck=0.0):
         stops = self.spin_stops()
         win, lines = self.evaluate(stops, coins)
-        if win == 0 and random.random() < luck:
+        if luck > 0:
+            again = win == 0 and random.random() < self.boost
+        else:
+            again = win > 0 and random.random() < self.tight
+        if again:
             stops = self.spin_stops()
             win, lines = self.evaluate(stops, coins)
         return stops, win, lines
+
+    def payback(self, lucky=False, coins=None):
+        """Exact payback including the standard / Lucky adjustment above."""
+        coins = coins or self.max_coins
+        total = wins = n = 0
+        for stops in product(*[range(len(s)) for s in self.strips]):
+            w = self.evaluate(stops, coins)[0]
+            total += w
+            wins += w > 0
+            n += 1
+        base = total / (n * self.bet_for(coins))
+        hit = wins / n
+        if lucky:
+            return base * (1 + (1 - hit) * self.boost)
+        return base * (1 - self.tight * (1 - hit))
 
     def return_rate(self, coins=None):
         coins = coins or self.max_coins
@@ -104,6 +129,8 @@ def classic_pay(syms):
 
 class LuckySevens(Machine):
     key = "sevens"
+    tight = 0.135
+    boost = 0.035
     name = "Lucky Sevens"
     blurb = "Classic 3-reel. Line up the red 7s!"
     blank_gaps = True
@@ -135,6 +162,8 @@ class LuckySevens(Machine):
 
 class WildDoubler(Machine):
     key = "doubler"
+    tight = 0.115
+    boost = 0.025
     name = "Wild Doubler"
     blurb = "The 2X symbol is wild and doubles your win!"
     blank_gaps = True
@@ -179,6 +208,8 @@ FRUIT_PAYS = {"seven": 100, "melon": 50, "bell": 25, "plum": 15, "orange": 12,
 
 class FruitFrenzy(Machine):
     key = "fruit"
+    tight = 0.275
+    boost = 0.16
     name = "Fruit Frenzy"
     blurb = "5 winning lines of juicy fruit!"
     blank_gaps = False

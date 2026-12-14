@@ -220,7 +220,7 @@ class PokerScene(ui.Scene):
                 k += 1
         self.hand = final
         cat = PL.evaluate(final, self.variant)
-        win = self.variant.payout(cat, self.coins) * self.denom
+        win = self.variant.payout(cat, self.coins, self.app.lucky) * self.denom
         self.last_cat = cat
         self.last_win = win
         self.state = "ready"
@@ -367,7 +367,7 @@ class PokerScene(ui.Scene):
         v = self.variant
         box = pygame.Rect(44, 118, C.WIDTH - 88, 228)
         ui.panel(surf, box, color=(10, 15, 60), border=C.GOLD, radius=16, alpha=235)
-        rows = v.table
+        rows = v.table_for(self.app.lucky)
         half = (len(rows) + 1) // 2
         rh = min(44, (box.h - 20) // half)
         flash = int(self.result_time * 4) % 2 == 0
@@ -381,7 +381,7 @@ class PokerScene(ui.Scene):
             hit = cat == win_cat
             if hit and flash:
                 pygame.draw.rect(surf, (230, 40, 50), rr, border_radius=8)
-            pay = v.payout(cat, self.coins) * self.denom
+            pay = v.payout(cat, self.coins, self.app.lucky) * self.denom
             name_col = C.WHITE if hit else (255, 240, 120)
             ui.text(surf, PL.NAMES[cat], int(rh * 0.66), name_col,
                     midleft=(rr.x + 12, rr.centery), shadow=False)

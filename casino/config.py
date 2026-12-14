@@ -12,14 +12,16 @@ SAVE_DIR = os.path.join(os.path.expanduser("~"), ".ruthies_casino")
 SAVE_FILE = os.path.join(SAVE_DIR, "bank.json")
 
 # Standard rules are the default: real full-pay casino tables, straight odds.
-# LUCKY MODE (the button in the top bar) turns on the "friendly house": after a
-# losing result, this is the chance the game quietly takes one more look (fresh
-# cards, fresh balls, a fresh spin). Nothing looks different on screen.
+# Standard play is tuned like a friendly real casino (about 90% back on keno, slots
+# and bingo; "short pay" video poker). LUCKY MODE (the button in the top bar) turns
+# on the friendly house: full-pay poker tables, bigger keno and bingo pays, and,
+# after a losing result, this chance that the game quietly takes one more look
+# (fresh cards, fresh balls). Slots set their own odds in games/slots_logic.py.
 LUCK = {
     "poker": 0.25,
     "keno": 0.05,
     "slots": 0.03,
-    "bingo": 0.06,
+    "bingo": 0.10,
 }
 
 DORIS_VOLUME = 0.3         # her voice, 0.0 to 1.0 (kept soft)

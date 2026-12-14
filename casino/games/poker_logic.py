@@ -45,65 +45,79 @@ NAMES = {
 
 
 class Variant:
-    def __init__(self, key, name, blurb, table, wild=None, jokers=0, min_pair=11,
+    def __init__(self, key, name, blurb, table, short=None, wild=None, jokers=0, min_pair=11,
                  bonus_quads=False, kicker_quads=False, top_5coin=4000):
         self.key = key
         self.name = name
         self.blurb = blurb
-        self.table = table          # ordered list of (category, pay per coin)
+        self.lucky_table = table    # ordered list of (category, pay per coin): full pay
+        # Standard play uses the "short pay" version real casinos usually have, with a
+        # few hands paying a little less; Lucky Mode gets the full-pay table.
+        self.table = [(c, (short or {}).get(c, p)) for c, p in table]
         self.wild = wild            # None, "deuces" or "joker"
         self.jokers = jokers
         self.min_pair = min_pair
         self.bonus_quads = bonus_quads
         self.kicker_quads = kicker_quads
         self.top_5coin = top_5coin  # royal pays this at 5 coins (instead of 5 x 250)
-        self.pays = dict(table)
+        self.pays = dict(self.table)
+        self.lucky_pays = dict(table)
 
-    def payout(self, category, coins):
+    def table_for(self, lucky=False):
+        return self.lucky_table if lucky else self.table
+
+    def payout(self, category, coins, lucky=False):
         if category is None:
             return 0
         top = self.table[0][0]
         if category == top and coins == 5:
             return self.top_5coin
-        return self.pays.get(category, 0) * coins
+        return (self.lucky_pays if lucky else self.pays).get(category, 0) * coins
 
 
-# Full-pay tables (the best versions found in real casinos).
+# Full-pay tables (the best versions found in real casinos) for Lucky Mode, with the
+# common "short pay" changes that standard play uses.
 VARIANTS = [
     Variant("jacks", "Jacks or Better", "The classic. Pair of Jacks or better wins.", [
         ("royal", 250), ("straight_flush", 50), ("four_kind", 25), ("full_house", 9),
-        ("flush", 6), ("straight", 4), ("three_kind", 3), ("two_pair", 2), ("jacks", 1)]),
+        ("flush", 6), ("straight", 4), ("three_kind", 3), ("two_pair", 2), ("jacks", 1)],
+        short={"full_house": 8, "flush": 5}),
     Variant("tens", "Tens or Better", "Even a pair of Tens wins!", [
         ("royal", 250), ("straight_flush", 50), ("four_kind", 25), ("full_house", 6),
         ("flush", 5), ("straight", 4), ("three_kind", 3), ("two_pair", 2), ("tens", 1)],
-        min_pair=10),
+        short={"full_house": 5, "flush": 4}, min_pair=10),
     Variant("bonus", "Bonus Poker", "Bigger pays for Four of a Kind.", [
         ("royal", 250), ("straight_flush", 50), ("four_aces", 80), ("four_low", 40),
         ("four_mid", 25), ("full_house", 8), ("flush", 5), ("straight", 4),
-        ("three_kind", 3), ("two_pair", 2), ("jacks", 1)], bonus_quads=True),
+        ("three_kind", 3), ("two_pair", 2), ("jacks", 1)],
+        short={"full_house": 7}, bonus_quads=True),
     Variant("double_bonus", "Double Bonus", "Four Aces pay 160 a coin!", [
         ("royal", 250), ("straight_flush", 50), ("four_aces", 160), ("four_low", 80),
         ("four_mid", 50), ("full_house", 10), ("flush", 7), ("straight", 5),
-        ("three_kind", 3), ("two_pair", 1), ("jacks", 1)], bonus_quads=True),
+        ("three_kind", 3), ("two_pair", 1), ("jacks", 1)],
+        short={"full_house": 9, "flush": 6}, bonus_quads=True),
     Variant("double_double", "Double Double Bonus", "Four Aces with a kicker pay 400!", [
         ("royal", 250), ("straight_flush", 50), ("four_aces_kicker", 400),
         ("four_low_kicker", 160), ("four_aces", 160), ("four_low", 80), ("four_mid", 50),
         ("full_house", 9), ("flush", 6), ("straight", 4), ("three_kind", 3),
-        ("two_pair", 1), ("jacks", 1)], bonus_quads=True, kicker_quads=True),
+        ("two_pair", 1), ("jacks", 1)],
+        short={"full_house": 8, "flush": 5}, bonus_quads=True, kicker_quads=True),
     Variant("triple_double", "Triple Double Bonus", "Four Aces with a kicker pay 800!", [
         ("royal", 250), ("straight_flush", 50), ("four_aces_kicker", 800),
         ("four_low_kicker", 400), ("four_aces", 160), ("four_low", 80), ("four_mid", 50),
         ("full_house", 9), ("flush", 7), ("straight", 4), ("three_kind", 2),
-        ("two_pair", 1), ("jacks", 1)], bonus_quads=True, kicker_quads=True),
+        ("two_pair", 1), ("jacks", 1)],
+        short={"full_house": 8, "flush": 5}, bonus_quads=True, kicker_quads=True),
     Variant("deuces", "Deuces Wild", "All 2s are wild! Three of a Kind wins.", [
         ("natural_royal", 250), ("four_deuces", 200), ("wild_royal", 25),
         ("five_kind", 15), ("straight_flush", 9), ("four_kind", 5), ("full_house", 3),
-        ("flush", 2), ("straight", 2), ("three_kind", 1)], wild="deuces"),
+        ("flush", 2), ("straight", 2), ("three_kind", 1)],
+        short={"four_kind": 4}, wild="deuces"),
     Variant("joker", "Joker Poker", "A Joker is wild! Kings or better wins.", [
         ("natural_royal", 250), ("five_kind", 200), ("wild_royal", 100),
         ("straight_flush", 50), ("four_kind", 20), ("full_house", 7), ("flush", 5),
         ("straight", 3), ("three_kind", 2), ("two_pair", 1), ("kings", 1)],
-        wild="joker", jokers=1, min_pair=13),
+        short={"four_kind": 17, "full_house": 6}, wild="joker", jokers=1, min_pair=13),
 ]
 VARIANTS_BY_KEY = {v.key: v for v in VARIANTS}
 

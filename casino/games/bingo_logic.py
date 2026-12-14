@@ -12,7 +12,18 @@ DIAGS = [[(i, i) for i in range(5)], [(i, 4 - i) for i in range(5)]]
 LINES = ROWS + COLS + DIAGS
 
 # Pattern and its pay, in times the bet on that card. Each card pays its best one.
+# Standard pays back about 90%; Lucky Mode pays the bigger LUCKY_PAYS and now and then
+# gives a losing game one more look.
 PAYS = [
+    ("BLACKOUT", 5000),
+    ("FRAME", 1000),
+    ("X", 150),
+    ("THREE LINES", 75),
+    ("TWO LINES", 14),
+    ("FOUR CORNERS", 7),
+    ("ONE LINE", 4),
+]
+LUCKY_PAYS = [
     ("BLACKOUT", 5000),
     ("FRAME", 1000),
     ("X", 150),
@@ -22,6 +33,11 @@ PAYS = [
     ("ONE LINE", 4),
 ]
 PAY = dict(PAYS)
+LUCKY_PAY = dict(LUCKY_PAYS)
+
+
+def pays_for(lucky=False):
+    return LUCKY_PAYS if lucky else PAYS
 
 CORNERS = [(0, 0), (0, 4), (4, 0), (4, 4)]
 FRAME_SQ = [(r, c) for r in range(5) for c in range(5) if r in (0, 4) or c in (0, 4)]
@@ -70,19 +86,22 @@ def best_pattern(card, called):
     return None, set()
 
 
-def score(cards, called, bet_per_card):
+def score(cards, called, bet_per_card, lucky=False):
+    pay = LUCKY_PAY if lucky else PAY
     results = []
     for card in cards:
         name, sq = best_pattern(card, called)
-        results.append((name, sq, PAY.get(name, 0) * bet_per_card))
+        results.append((name, sq, pay.get(name, 0) * bet_per_card))
     return results
 
 
 def play(cards, bet_per_card, luck=0.0, rng=random):
-    """Draws the 30 balls. With Lucky Mode, a losing game quietly gets one more look."""
+    """Draws the 30 balls. With Lucky Mode (luck > 0) the bigger pays apply, and a
+    losing game now and then gets one more look."""
+    lucky = luck > 0
     balls = rng.sample(range(1, BALLS + 1), CALLS)
-    results = score(cards, balls, bet_per_card)
+    results = score(cards, balls, bet_per_card, lucky)
     if sum(r[2] for r in results) == 0 and rng.random() < luck:
         balls = rng.sample(range(1, BALLS + 1), CALLS)
-        results = score(cards, balls, bet_per_card)
+        results = score(cards, balls, bet_per_card, lucky)
     return balls, results
