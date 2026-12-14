@@ -57,6 +57,7 @@ class PlayerPicker:
     def _pick(self, i):
         bank = self.app.bank
         changed = i != bank.current
+        self.app.remember()
         bank.switch(i)
         self.done = True
         self.app.player_changed(announce=changed or self.first_time)
@@ -68,6 +69,7 @@ class PlayerPicker:
 
     def _add_done(self, name):
         bank = self.app.bank
+        self.app.remember()
         if bank.find(name) is not None:
             self.app.toast.show(f"{name} is already a player", 2.0, (255, 200, 120))
             bank.switch(bank.find(name))

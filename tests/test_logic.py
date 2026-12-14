@@ -192,6 +192,41 @@ class Players(unittest.TestCase):
         self.assertEqual((b.name, b.credits, b.stats["jackpots"]), ("Ruthie", 4321, 3))
         self.assertEqual(b.prefs["deck_style"], 2)
 
+    def test_settings_are_per_player(self):
+        from casino.bank import Bank
+        b = Bank(self.path)
+        b.set_pref("deck_style", 3)
+        b.set_pref("lucky_mode", True)
+        b.set_pref("fullscreen", True)
+        b.remember_game("keno", {"picks": [7, 11], "bet": 5, "power": True})
+        b.add_player("Bob")
+        self.assertEqual(b.prefs["deck_style"], 0)
+        self.assertFalse(b.prefs["lucky_mode"])
+        self.assertTrue(b.prefs["fullscreen"])          # full screen is the computer's
+        self.assertEqual(b.game_memory("keno"), {})
+        b.set_pref("sound", False)
+        again = Bank(self.path)                        # survives close/open
+        self.assertEqual(again.name, "Bob")
+        self.assertFalse(again.prefs["sound"])
+        again.switch(0)
+        self.assertEqual(again.prefs["deck_style"], 3)
+        self.assertTrue(again.prefs["lucky_mode"])
+        self.assertTrue(again.prefs["sound"])
+        self.assertEqual(again.game_memory("keno")["picks"], [7, 11])
+
+    def test_v25_shared_prefs_copied_to_everyone(self):
+        import json
+        from casino.bank import Bank
+        with open(self.path, "w") as f:
+            json.dump({"players": [{"name": "Ruthie", "credits": 10},
+                                   {"name": "Randy", "credits": 20}], "current": 1,
+                       "prefs": {"deck_style": 4, "fullscreen": True, "sound": False}}, f)
+        b = Bank(self.path)
+        self.assertEqual((b.name, b.prefs["deck_style"], b.prefs["sound"]), ("Randy", 4, False))
+        b.switch(0)
+        self.assertEqual(b.prefs["deck_style"], 4)
+        self.assertTrue(b.prefs["fullscreen"])
+
     def test_names(self):
         from casino.bank import Bank, clean_name
         self.assertEqual(clean_name("  Aunt   Bea!!  "), "Aunt Bea")

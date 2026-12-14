@@ -55,6 +55,20 @@ class KenoScene(ui.Scene):
                         self.b_play]
         self._sync()
 
+    # ------------------------------------------------------------------ memory
+    def get_memory(self):
+        return {"picks": list(self.picks), "bet": self.bet, "power": self.power}
+
+    def set_memory(self, mem):
+        picks = [n for n in mem.get("picks", []) if isinstance(n, int) and 1 <= n <= K.NUMBERS]
+        self.picks = list(dict.fromkeys(picks))[:K.MAX_SPOTS]
+        self.bet = mem.get("bet", 1) if mem.get("bet", 1) in BETS else 1
+        self.power = bool(mem.get("power", False))
+        self.state, self.balls, self.shown, self.win = "pick", [], 0, 0
+        self.message = f"{len(self.picks)} numbers picked." if self.picks else \
+            "Touch up to 10 numbers, then press PLAY."
+        self._sync()
+
     def busy(self):
         return self.state == "drawing"
 

@@ -61,6 +61,21 @@ class BingoScene(ui.Scene):
         self._sync()
 
     # ------------------------------------------------------------------ state
+    # ------------------------------------------------------------------ memory
+    def get_memory(self):
+        return {"n_cards": self.n_cards, "bet": self.bet, "cards": self.cards}
+
+    def set_memory(self, mem):
+        self.n_cards = min(4, max(1, int(mem.get("n_cards", 2))))
+        self.bet = mem.get("bet", 1) if mem.get("bet", 1) in BETS else 1
+        cards = mem.get("cards")
+        ok = (isinstance(cards, list) and len(cards) == 4 and
+              all(isinstance(c, list) and len(c) == 5 and all(len(r) == 5 for r in c)
+                  for c in cards))
+        self.cards = cards if ok else [B.make_card() for _ in range(4)]
+        self.state, self.balls, self.shown, self.results, self.win = "ready", [], 0, [], 0
+        self._sync()
+
     def busy(self):
         return self.state == "calling"
 

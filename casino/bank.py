@@ -1,5 +1,6 @@
 """The universal bank: every player has their own credit balance, shared by every game,
-saved to disk. Sound, full screen and the other settings are shared by everyone."""
+and their own settings (sound, card style, Lucky Mode and how each game was left), all
+saved to disk. Only full screen belongs to the computer rather than the player."""
 import json
 import os
 
@@ -22,9 +23,18 @@ def _new_stats(credits):
     }
 
 
-def _new_player(name, credits=None):
+SHARED_PREFS = ("fullscreen",)          # belong to the computer, not a player
+
+
+def _new_prefs():
+    return {"sound": True, "deck_style": 0, "lucky_mode": False, "games": {}}
+
+
+def _new_player(name, credits=None, prefs=None):
     credits = config.START_CREDITS if credits is None else credits
-    return {"name": name, "credits": credits, "stats": _new_stats(credits)}
+    mine = _new_prefs()
+    mine.update({k: v for k, v in (prefs or {}).items() if k not in SHARED_PREFS})
+    return {"name": name, "credits": credits, "stats": _new_stats(credits), "prefs": mine}
 
 
 class Bank:
@@ -32,8 +42,7 @@ class Bank:
         self.path = path
         self.players = [_new_player(config.FIRST_PLAYER)]
         self.current = 0
-        self.prefs = {"sound": True, "deck_style": 0, "fullscreen": False,
-                      "lucky_mode": False}
+        self.shared = {"fullscreen": False}
         self.load()
 
     # ----- the player at the machines right now -----
@@ -57,6 +66,18 @@ class Bank:
     def stats(self):
         return self.player["stats"]
 
+    @property
+    def prefs(self):
+        """This player's settings plus the computer's (read only; change with set_pref)."""
+        return {**self.player["prefs"], **self.shared}
+
+    def game_memory(self, game):
+        return dict(self.player["prefs"]["games"].get(game, {}))
+
+    def remember_game(self, game, memory):
+        if memory is not None:
+            self.player["prefs"]["games"][game] = memory
+
     def switch(self, index):
         if 0 <= index < len(self.players):
             self.current = index
@@ -66,7 +87,8 @@ class Bank:
         name = clean_name(name)
         if not name or len(self.players) >= MAX_PLAYERS or self.find(name) is not None:
             return None
-        self.players.append(_new_player(name))
+        # A new player starts with the same sound setting as whoever is playing now.
+        self.players.append(_new_player(name, prefs={"sound": self.prefs.get("sound", True)}))
         self.switch(len(self.players) - 1)
         return self.current
 
@@ -92,19 +114,24 @@ class Bank:
                 data = json.load(f)
         except (OSError, ValueError):
             return
-        self.prefs.update(data.get("prefs", {}))
+        old = data.get("prefs", {})     # settings saved before they were per player
+        for k in SHARED_PREFS:
+            if k in old:
+                self.shared[k] = old[k]
+        self.shared.update({k: v for k, v in data.get("shared", {}).items()
+                            if k in SHARED_PREFS})
         players = data.get("players")
         if isinstance(players, list) and players:
             self.players = []
             for p in players:
                 one = _new_player(clean_name(p.get("name", "")) or "Player",
-                                  int(p.get("credits", 0)))
+                                  int(p.get("credits", 0)), p.get("prefs") or old)
                 one["stats"].update(p.get("stats", {}))
                 self.players.append(one)
             self.current = min(max(0, int(data.get("current", 0))), len(self.players) - 1)
         elif "credits" in data:
             # A save from before players existed: it all belongs to the first player.
-            self.player["credits"] = int(data["credits"])
+            self.players = [_new_player(config.FIRST_PLAYER, int(data["credits"]), old)]
             self.player["stats"].update(data.get("stats", {}))
 
     def save(self):
@@ -113,7 +140,7 @@ class Bank:
             tmp = self.path + ".tmp"
             with open(tmp, "w") as f:
                 json.dump({"players": self.players, "current": self.current,
-                           "prefs": self.prefs}, f, indent=2)
+                           "shared": self.shared}, f, indent=2)
             os.replace(tmp, self.path)
         except OSError:
             pass
@@ -156,7 +183,10 @@ class Bank:
         return amount
 
     def set_pref(self, key, value):
-        self.prefs[key] = value
+        if key in SHARED_PREFS:
+            self.shared[key] = value
+        else:
+            self.player["prefs"][key] = value
         self.save()
 
 

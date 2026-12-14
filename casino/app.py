@@ -288,8 +288,11 @@ class App:
     def go(self, name):
         if self.scene is not None and self.scene.busy():
             return
+        self.remember()
         if name not in self.scenes:
             self.scenes[name] = self._make(name)
+            if hasattr(self.scenes[name], "set_memory"):
+                self.scenes[name].set_memory(self.bank.game_memory(name))
         self.scene = self.scenes[name]
         self.scene_name = name
         self.scene.enter()
@@ -319,9 +322,24 @@ class App:
         from .players import PlayerPicker
         self.modal = PlayerPicker(self)
 
+    def remember(self):
+        """Note how every game was left (bets, picks, machine...) for this player."""
+        for name, scene in self.scenes.items():
+            if hasattr(scene, "get_memory") and not scene.busy():
+                self.bank.remember_game(name, scene.get_memory())
+        self.bank.save()
+
     def player_changed(self, announce=True):
-        """Show the new player's own credits straight away (no counting up)."""
+        """Bring in the new player's own credits, sound setting and games, as they left them."""
         self.status.shown = float(self.bank.credits)
+        self.sounds.enabled = bool(self.bank.prefs.get("sound", True))
+        if not self.sounds.enabled:
+            self.sounds.stop_voices()
+        for name, scene in self.scenes.items():
+            if hasattr(scene, "set_memory"):
+                scene.set_memory(self.bank.game_memory(name))
+        if self.scene is not None:
+            self.scene.enter()
         if announce:
             self.toast.show(f"Hello, {self.bank.name}!", 2.0, (255, 225, 120))
 
@@ -338,7 +356,7 @@ class App:
                                 detail="Your credits are saved. See you next time!")
 
     def quit(self):
-        self.bank.save()
+        self.remember()
         self.running = False
 
     def run(self, max_frames=None, script=None):
@@ -377,7 +395,7 @@ class App:
             frames += 1
             if max_frames and frames >= max_frames:
                 break
-        self.bank.save()
+        self.remember()
 
 
 def main():

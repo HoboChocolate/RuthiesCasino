@@ -24,8 +24,11 @@ and only used for the sound effects.
   `DORIS_VOLUME` in `casino/config.py` sets how loud she is.
 * **Top bar (on every screen)** – who's playing and their credits, plus LUCKY MODE,
   LOBBY, CASHIER, SOUND and EXIT buttons.
-* **Players** – everyone gets their own credits. Touch the name and credits box at the
-  top to switch player, add a new player (big on-screen keyboard) or fix a name. When
+* **Players** – everyone gets their own credits and their own settings: sound, card
+  style, Lucky Mode, and each game just as they left it (poker game and coin size, keno
+  numbers, slot machine, bingo cards and bet), remembered when the casino is closed and
+  opened again. Only full screen belongs to the computer. Touch the name and credits box
+  at the top to switch player, add a new player (big on-screen keyboard) or fix a name. When
   there's more than one player, the casino asks "Who's playing?" when it opens. Credits
   saved before players existed belong to Ruthie (`FIRST_PLAYER` in `casino/config.py`).
 * **Cashier's cage** – get more credits, cash out, and see your lucky numbers.

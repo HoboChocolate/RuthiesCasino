@@ -109,6 +109,20 @@ class SlotsScene(ui.Scene):
         for b in (self.b_machines, self.b_betone, self.b_betmax, self.b_spin):
             b.enabled = not self.spinning
 
+    # ------------------------------------------------------------------ memory
+    def get_memory(self):
+        return {"machine": self.machine.key if self.mode == "play" and self.machine else None,
+                "coins": self.coins}
+
+    def set_memory(self, mem):
+        machine = next((m for m in SL.MACHINES if m.key == mem.get("machine")), None)
+        if machine:
+            self.start(machine)        # back at the same machine
+            self.coins = min(machine.max_coins, max(1, int(mem.get("coins", self.coins))))
+            self._sync()
+        else:
+            self.to_menu()
+
     def busy(self):
         return self.spinning
 

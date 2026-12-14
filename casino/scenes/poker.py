@@ -135,6 +135,22 @@ class PokerScene(ui.Scene):
     def enter(self):
         self._sync()
 
+    # ------------------------------------------------------------------ memory
+    def get_memory(self):
+        return {"variant": self.variant.key if self.mode == "play" else None,
+                "denom": self.denom, "coins": self.coins}
+
+    def set_memory(self, mem):
+        self.denom = mem.get("denom", 1) if mem.get("denom", 1) in DENOMS else 1
+        self.coins = min(5, max(1, int(mem.get("coins", 5))))
+        variant = PL.VARIANTS_BY_KEY.get(mem.get("variant"))
+        if variant:
+            self.start(variant)        # straight back to the game they were playing
+        else:
+            self.hand = []
+            self.state = "ready"
+            self.to_menu()
+
     def busy(self):
         return self.mode == "play" and (self.state == "holding" or
                                          getattr(self, "result_delay", 0) > 0)
