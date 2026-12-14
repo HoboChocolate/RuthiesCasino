@@ -1,5 +1,8 @@
 """Little casino sounds, made with math so no sound files are needed."""
+import glob
 import math
+import os
+import random
 
 import pygame
 
@@ -42,16 +45,24 @@ def _noise(dur, vol=0.2, decay=40):
     return np.random.uniform(-1, 1, n) * np.exp(-decay * t) * vol
 
 
+VOICE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                         "assets", "sounds")
+
+
 class Sounds:
     def __init__(self, enabled=True):
         self.enabled = enabled
         self.sounds = {}
-        if np is None:
-            return
+        self.voices = []
+        self.voice_channel = None
+        self._last_voice = None
         try:
             if not pygame.mixer.get_init():
                 pygame.mixer.init(RATE, -16, 2, 512)
         except pygame.error:
+            return
+        self._load_voices()
+        if np is None:
             return
         C5, E5, G5, C6, E6, G6 = 523, 659, 784, 1047, 1319, 1568
         raw = {
@@ -81,6 +92,32 @@ class Sounds:
                 self.sounds[k] = pygame.sndarray.make_sound(stereo)
             except (pygame.error, ValueError):
                 pass
+
+    def _load_voices(self):
+        from . import config
+        for path in sorted(glob.glob(os.path.join(VOICE_DIR, "doris_*.wav"))):
+            try:
+                snd = pygame.mixer.Sound(path)
+            except pygame.error:
+                continue
+            snd.set_volume(config.DORIS_VOLUME)
+            self.voices.append(snd)
+
+    def doris_says(self):
+        """A random line from Doris; never while the sound is off or she's still talking."""
+        if not self.enabled or not self.voices:
+            return False
+        if self.voice_channel is not None and self.voice_channel.get_busy():
+            return False
+        choices = [v for v in self.voices if v is not self._last_voice] or self.voices
+        snd = random.choice(choices)
+        self._last_voice = snd
+        self.voice_channel = snd.play()
+        return True
+
+    def stop_voices(self):
+        for v in self.voices:
+            v.stop()
 
     def play(self, name):
         if self.enabled and name in self.sounds:

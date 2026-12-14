@@ -38,6 +38,8 @@ class StatusBar:
     def toggle_sound(self):
         s = self.app.sounds
         s.enabled = not s.enabled
+        if not s.enabled:
+            s.stop_voices()
         self.app.bank.set_pref("sound", s.enabled)
 
     def handle(self, ev):
@@ -137,6 +139,9 @@ class App:
         if name == "slots":
             from .scenes.slots import SlotsScene
             return SlotsScene(self)
+        if name == "bingo":
+            from .scenes.bingo import BingoScene
+            return BingoScene(self)
         raise ValueError(name)
 
     def go(self, name):

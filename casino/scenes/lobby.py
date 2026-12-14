@@ -14,8 +14,14 @@ from .. import ui
 WALL_BOTTOM = 650
 CAGE = pygame.Rect(1170, 250, 390, 400)   # the alcove in the back wall
 CAGE_WINDOW_X = CAGE.centerx              # where Doris stands to do business
-BOSS_ORIGIN = (CAGE.centerx - 150, CAGE.y + 17)   # where the cashier's picture sits
-MACH_W, MACH_H, MACH_Y = 300, 564, 400
+BOSS_SCALE = 0.72                         # Louie, a bit smaller than life
+BOSS_W, BOSS_H = int(300 * BOSS_SCALE), int(250 * BOSS_SCALE)
+BOSS_ORIGIN = (CAGE.centerx - BOSS_W // 2, CAGE.y + 17 + 250 - BOSS_H)
+FAN_CENTER = (CAGE.centerx, CAGE.y + 56)
+DOOR = pygame.Rect(30, 330, 150, 320)     # the Bingo Hall door on the left wall
+DOOR_SIGN = pygame.Rect(12, 236, 186, 80)
+MACH_W, MACH_H, MACH_Y = 290, 545, 410
+MACH_X0, MACH_GAP = 212, 20
 
 
 def _carpet(w, h):
@@ -53,6 +59,7 @@ def floor_background(with_cage=False):
     pygame.draw.rect(surf, (190, 150, 70), (0, WALL_BOTTOM - 6, C.WIDTH, 8))
     if with_cage:
         _draw_cage(surf, CAGE)
+        _draw_door_frame(surf)
     return surf
 
 
@@ -72,7 +79,27 @@ def _draw_cage(surf, r):
     # the cashier himself, reading the racing form
     from .. import people
     man = people.cashier_man(300, 250)
-    surf.blit(man, (back.centerx - 150, back.y + 250 - 250))
+    surf.blit(pygame.transform.smoothscale(man, (BOSS_W, BOSS_H)), BOSS_ORIGIN)
+    # the fan's downrod hangs from the ceiling of the cage
+    pygame.draw.rect(surf, (60, 40, 30), (FAN_CENTER[0] - 3, back.y, 6, FAN_CENTER[1] - back.y))
+
+
+_cage_front = None
+
+
+def cage_front():
+    """Bars, counter and trim: drawn over Louie, his smoke and the fan."""
+    global _cage_front
+    if _cage_front is None:
+        surf = pygame.Surface((C.WIDTH, C.HEIGHT), pygame.SRCALPHA)
+        _draw_cage_front(surf, CAGE)
+        _cage_front = surf
+    return _cage_front
+
+
+def _draw_cage_front(surf, r):
+    d = 34
+    back = r.inflate(-2 * d, -d).move(0, d // 2)
     # brass bars over the window (upper part only, like a real cage)
     win = pygame.Rect(back.x, back.y, back.w, 250)
     for x in range(win.x + 16, win.right, 30):
@@ -94,6 +121,93 @@ def _draw_cage(surf, r):
                         (front.w - 36) // 3 - 14, front.h - 28)
         pygame.draw.rect(surf, (75, 34, 16), p, 3, border_radius=6)
     pygame.draw.rect(surf, (200, 160, 60), r, 4, border_radius=10)
+
+
+def draw_fan(surf, t):
+    """A little ceiling fan turning lazily at the top of the cage."""
+    cx, cy = FAN_CENTER
+    ang = t * 2 * math.pi * 0.55
+    blades = []
+    for i in range(4):
+        a = ang + i * math.pi / 2
+        blades.append((math.sin(a), a))
+    blades.sort()
+    R = 74
+
+    def blade(a):
+        tip = (cx + R * math.cos(a), cy + R * 0.26 * math.sin(a))
+        w = 0.32
+        p1 = (cx + R * 0.95 * math.cos(a - w), cy + R * 0.26 * 0.95 * math.sin(a - w))
+        p2 = (cx + R * 0.95 * math.cos(a + w), cy + R * 0.26 * 0.95 * math.sin(a + w))
+        base1 = (cx + 10 * math.cos(a - 0.6), cy + 3 * math.sin(a - 0.6))
+        base2 = (cx + 10 * math.cos(a + 0.6), cy + 3 * math.sin(a + 0.6))
+        shade = 0.75 + 0.25 * math.sin(a)
+        col = tuple(int(v * shade) for v in (225, 190, 140))
+        pygame.draw.polygon(surf, col, [base1, p1, tip, p2, base2])
+        pygame.draw.polygon(surf, (70, 40, 20), [base1, p1, tip, p2, base2], 1)
+
+    for sn, a in blades:
+        if sn < 0:
+            blade(a)
+    pygame.draw.ellipse(surf, (90, 70, 50), (cx - 16, cy - 9, 32, 18))
+    pygame.draw.ellipse(surf, (170, 140, 90), (cx - 12, cy - 8, 18, 8))
+    for sn, a in blades:
+        if sn >= 0:
+            blade(a)
+    pygame.draw.circle(surf, (255, 240, 200), (cx, cy + 12), 7)
+    pygame.draw.circle(surf, (255, 255, 240), (cx - 2, cy + 10), 3)
+
+
+def _draw_door_frame(surf):
+    """The doorway, its brass frame and the BINGO HALL sign."""
+    d = DOOR
+    gfx.draw_shadow(surf, d, 8, 14, 140, (0, 4))
+    frame = d.inflate(20, 14).move(0, -7)
+    surf.blit(gfx.round_grad(frame.size, gfx.chrome_stops((215, 175, 70)), 8, horizontal=True),
+              frame)
+    sign = DOOR_SIGN
+    surf.blit(gfx.round_grad(sign.size, [(0, (60, 30, 110)), (1, (25, 10, 60))], 14), sign)
+    pygame.draw.rect(surf, C.GOLD, sign, 3, border_radius=14)
+    ui.fit_text(surf, "BINGO", 40, (255, 120, 200), pygame.Rect(sign.x, sign.y + 4, sign.w, 44),
+                outline=2, outline_color=(90, 0, 60))
+    ui.fit_text(surf, "HALL", 26, (255, 235, 160), pygame.Rect(sign.x, sign.y + 44, sign.w, 30),
+                shadow=False)
+
+
+_door_cache = {}
+
+
+def draw_door(surf, open_amt=0.0):
+    """Padded double doors with round windows; open_amt 0..1 swings them open."""
+    d = DOOR
+    if "inside" not in _door_cache:
+        inside = gfx.grad(d.size, [(0, (255, 230, 160)), (1, (200, 140, 80))])
+        for i in range(6):
+            pygame.draw.circle(inside, (255, 255, 230), (20 + i * 24, 30 + (i % 2) * 14), 5)
+        _door_cache["inside"] = inside
+        leaf = pygame.Surface((d.w // 2, d.h), pygame.SRCALPHA)
+        leaf.blit(gfx.round_grad(leaf.get_size(), [(0, (150, 30, 50)), (0.5, (120, 20, 40)),
+                                                   (1, (80, 10, 25))], 4, horizontal=True), (0, 0))
+        for yy in range(30, d.h - 20, 34):
+            for xx in range(12, d.w // 2 - 6, 26):
+                pygame.draw.circle(leaf, (220, 180, 90), (xx + (yy // 34 % 2) * 13, yy), 3)
+        port = pygame.Rect(0, 0, 44, 44)
+        port.center = (d.w // 4, 92)
+        pygame.draw.circle(leaf, (200, 160, 60), port.center, 25)
+        pygame.draw.circle(leaf, (255, 225, 140), port.center, 20)
+        pygame.draw.circle(leaf, (255, 250, 220), (port.centerx - 6, port.centery - 6), 6)
+        pygame.draw.rect(leaf, (215, 180, 90), (d.w // 4 - 8, 170, 16, 46), border_radius=4)
+        pygame.draw.rect(leaf, (60, 5, 15), leaf.get_rect(), 2)
+        _door_cache["leaf"] = leaf
+    surf.blit(_door_cache["inside"], d)
+    leaf = _door_cache["leaf"]
+    w = max(6, int(d.w // 2 * (1 - open_amt)))
+    if w != leaf.get_width():
+        lf = pygame.transform.smoothscale(leaf, (w, d.h))
+    else:
+        lf = leaf
+    surf.blit(lf, (d.x, d.y))
+    surf.blit(pygame.transform.flip(lf, True, False), (d.right - w, d.y))
 
 
 class DorisWalker:
@@ -122,7 +236,14 @@ class DorisWalker:
         exit_x = C.WIDTH + 240.0 if self.dir > 0 else -240.0
         back_x = -240.0 if self.dir > 0 else C.WIDTH + 240.0
         plan = []
-        if random.random() < 0.45:
+        r = random.random()
+        if r < 0.15:
+            plan.append(("walk", float(DOOR.centerx)))
+            plan.append(("door", 2.0))
+            self.plan = plan
+            self.state = "walk"
+            return
+        if r < 0.55:
             plan.append(("walk", float(CAGE_WINDOW_X)))
             plan.append(("cashier", random.uniform(6, 11)))
             plan.append(("walk", exit_x if random.random() < 0.5 else back_x))
@@ -140,7 +261,7 @@ class DorisWalker:
     def update(self, dt):
         # smoke she leaves behind drifts up and fades
         self.smoke = [(x + 4 * dt, y - 14 * dt, a + dt) for x, y, a in self.smoke if a < 4.0]
-        if self.state != "away":
+        if self.state != "away" and not self.gone_in:
             self.puff_t -= dt
             if self.puff_t <= 0:
                 self.puff_t = random.uniform(0.35, 0.7)
@@ -175,7 +296,34 @@ class DorisWalker:
 
     @property
     def at_cashier(self):
-        return self.state != "away" and self.plan and self.plan[0][0] == "cashier"
+        return self.state != "away" and bool(self.plan) and self.plan[0][0] in ("cashier", "door")
+
+    @property
+    def door_open(self):
+        """0..1: how far the Bingo Hall doors are open while she goes in."""
+        if self.state != "away" and self.plan and self.plan[0][0] == "door":
+            left = self.plan[0][1]
+            amt = (2.0 - left) * 2 if left > 0.5 else left * 2
+            return max(0.0, min(1.0, amt))
+        return 0.0
+
+    @property
+    def gone_in(self):
+        return self.state != "away" and self.plan and self.plan[0][0] == "door" and \
+            self.plan[0][1] < 0.9
+
+    def _frame_index(self, t):
+        if self._facing() == 0:
+            return int(t * 3)
+        moving = self.plan and self.plan[0][0] == "walk"
+        return int(self.dist / self.STEP) if moving else 0
+
+    def hit(self, pos, t):
+        """True if pos touches Doris herself (not the empty space around her)."""
+        if self.state == "away" or self.gone_in:
+            return False
+        return doris.hit(self.look, int(self.x), WALL_BOTTOM + 8, self.HEIGHT,
+                         self._frame_index(t), self._facing(), self.drink, pos)
 
     def draw(self, surf, t):
         for x, y, age in self.smoke:
@@ -185,17 +333,13 @@ class DorisWalker:
             p = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
             pygame.draw.circle(p, (225, 225, 232, a), (r + 1, r + 1), r)
             surf.blit(p, (int(x) - r, int(y) - r))
-        if self.state == "away":
+        if self.state == "away" or self.gone_in:
             return
-        moving = self.plan and self.plan[0][0] == "walk"
         facing = self._facing()
-        if facing == 0:
-            i = int(t * 3)
-        else:
-            i = int(self.dist / self.STEP) if moving else 0
+        i = self._frame_index(t)
         doris.draw(surf, self.look, int(self.x), WALL_BOTTOM + 8, self.HEIGHT, i, facing,
                    drink=self.drink)
-        if self.at_cashier:
+        if self.at_cashier and self.plan[0][0] == "cashier":
             b = pygame.Rect(0, 0, 86, 64)
             b.midbottom = (int(self.x) - 110, WALL_BOTTOM - self.HEIGHT + 40)
             ui.panel(surf, b, color=(255, 255, 255), border=(60, 60, 60), radius=24, alpha=240,
@@ -211,8 +355,8 @@ class Lobby(ui.Scene):
         self.bg = floor_background(with_cage=True)
         self.sparkles = [(random.randrange(C.WIDTH), random.randrange(C.STATUS_H + 10, 380),
                           random.random() * 6) for _ in range(35)]
-        gap = 50
-        x0 = 50
+        gap = MACH_GAP
+        x0 = MACH_X0
         self.spots = []
         kinds = [("poker", "VIDEO POKER", (30, 90, 200)), ("keno", "VIDEO KENO", (130, 50, 190)),
                  ("slots", "SLOTS", (210, 40, 50))]
@@ -220,6 +364,7 @@ class Lobby(ui.Scene):
             r = pygame.Rect(x0 + i * (MACH_W + gap), MACH_Y, MACH_W, MACH_H)
             self.spots.append((kind, label, color, r))
         self.cage_hit = CAGE.inflate(20, 0).union(pygame.Rect(CAGE.x, CAGE.y - 110, CAGE.w, 110))
+        self.door_hit = DOOR.union(DOOR_SIGN).inflate(10, 10)
         self.hover = None
         self.press = None
         self.cabs = {}
@@ -252,7 +397,9 @@ class Lobby(ui.Scene):
             self.press = self._spot_at(ev.pos)
         elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
             k = self._spot_at(ev.pos)
-            if k and k == self.press:
+            if k == "doris" and self.press == "doris":
+                self.app.sounds.doris_says()
+            elif k and k == self.press:
                 self.app.sounds.play("bet")
                 self.app.go(k)
             self.press = None
@@ -262,6 +409,10 @@ class Lobby(ui.Scene):
         for kind, _, _, r in self.spots:
             if r.collidepoint(pos):
                 return kind
+        if self.doris.hit(pos, self.app.time):
+            return "doris"
+        if self.door_hit.collidepoint(pos):
+            return "bingo"
         if self.cage_hit.collidepoint(pos):
             return "cashier"
         return None
@@ -281,14 +432,21 @@ class Lobby(ui.Scene):
         # the sign on the wall
         logo = ui.logo(230)
         if logo:
-            surf.blit(logo, logo.get_rect(center=(570, 225)))
+            surf.blit(logo, logo.get_rect(center=(672, 225)))
         else:
-            ui.text(surf, "Ruthie's Casino", 74, C.GOLD, center=(570, 210), kind="serif",
+            ui.text(surf, "Ruthie's Casino", 74, C.GOLD, center=(672, 210), kind="serif",
                     outline=3, outline_color=(110, 30, 0))
         self._cashier_sign(surf, t)
         from .. import people
+        draw_fan(surf, t)
         tx, ty = people.cigar_tip(300, 250)
-        people.smoke(surf, BOSS_ORIGIN[0] + tx, BOSS_ORIGIN[1] + ty, t)
+        people.smoke(surf, BOSS_ORIGIN[0] + tx * BOSS_SCALE, BOSS_ORIGIN[1] + ty * BOSS_SCALE, t)
+        surf.blit(cage_front(), (0, 0))
+        if self.hover == "bingo":
+            ui.glow(surf, DOOR.union(DOOR_SIGN), (255, 240, 140), spread=20, radius=16,
+                    strength=150)
+            _draw_door_frame(surf)
+        draw_door(surf, self.doris.door_open)
         self.doris.draw(surf, t)
         for kind, label, color, r in self.spots:
             self._machine(surf, kind, label, color, r, t, self.hover == kind)

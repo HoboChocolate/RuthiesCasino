@@ -18,7 +18,10 @@ LUCK = {
     "poker": 0.25,
     "keno": 0.05,
     "slots": 0.03,
+    "bingo": 0.06,
 }
+
+DORIS_VOLUME = 0.3         # her voice, 0.0 to 1.0 (kept soft)
 
 
 def luck(game, prefs):

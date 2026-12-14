@@ -113,5 +113,33 @@ class Slots(unittest.TestCase):
         self.assertEqual(m.line_pay(["wild", "blank", "blank"], 1), 2)
 
 
+class Bingo(unittest.TestCase):
+    def test_card(self):
+        from casino.games import bingo_logic as B
+        card = B.make_card()
+        self.assertEqual(card[2][2], B.FREE)
+        for c in range(5):
+            col = [card[r][c] for r in range(5) if card[r][c]]
+            self.assertTrue(all(c * 15 < n <= c * 15 + 15 for n in col))
+
+    def test_patterns(self):
+        from casino.games import bingo_logic as B
+        card = [[r * 5 + c + 1 for c in range(5)] for r in range(5)]
+        card[2][2] = B.FREE
+        self.assertEqual(B.best_pattern(card, [])[0], None)
+        self.assertEqual(B.best_pattern(card, [11, 12, 14, 15])[0], "ONE LINE")
+        self.assertEqual(B.best_pattern(card, [1, 5, 21, 25])[0], "FOUR CORNERS")
+        x = [card[r][c] for r, c in B.X_SQ if card[r][c]]
+        self.assertEqual(B.best_pattern(card, x)[0], "X")
+        allnums = [n for row in card for n in row if n]
+        self.assertEqual(B.best_pattern(card, allnums)[0], "BLACKOUT")
+
+    def test_play(self):
+        from casino.games import bingo_logic as B
+        balls, res = B.play([B.make_card(), B.make_card()], 2, luck=0.5)
+        self.assertEqual(len(set(balls)), B.CALLS)
+        self.assertEqual(len(res), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

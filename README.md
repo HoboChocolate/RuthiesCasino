@@ -16,9 +16,11 @@ and only used for the sound effects.
 ## What's inside
 
 * **Casino floor** – touch a machine to play, or the cashier's window set into the back
-  wall, where the cashier reads the racing form behind the bars. Keep an eye out for
+  wall, where Louie reads the racing form behind the bars under a little ceiling fan. Keep an eye out for
   Doris, a life-long regular who shuffles by now and then (sometimes with a cocktail)
-  and stops at the cage to do business.
+  and stops at the cage to do business. Touch her and she'll say something (softly, and
+  never when the sound is off). Her voice clips live in `assets/sounds`, and
+  `DORIS_VOLUME` in `casino/config.py` sets how loud she is.
 * **Top bar (on every screen)** – your credits, plus LUCKY MODE, LOBBY, CASHIER, SOUND
   and EXIT buttons.
 * **Cashier's cage** – get more credits, cash out, and see your lucky numbers.
@@ -27,6 +29,9 @@ and only used for the sound effects.
   card designs. Winning hands are held for you after the deal.
 * **Video keno** – pick 1 to 10 numbers. Classic or Power Keno (a win whose last
   ball is a hit pays 4x).
+* **Bingo Hall** – through the door on the left of the floor. Play 1 to 4 cards; 30
+  balls are called and every card pays its best pattern (line, four corners, two or
+  three lines, X, frame, blackout).
 * **Slots** – Lucky Sevens, Wild Doubler (wild 2X symbol), and Fruit Frenzy (5 lines).
 
 Credits are saved automatically in `~/.ruthies_casino/bank.json`.

@@ -609,3 +609,13 @@ def warm_up(look, height):
 
     threading.Thread(target=work, daemon=True).start()
     return done
+
+
+def hit(look, x, y_feet, height, i, facing, drink, pos):
+    """True if pos lands on a drawn part of her picture."""
+    img = frame(look, i, height, facing, drink)
+    fx, fy = foot_offset(height, facing)
+    px, py = pos[0] - (x - fx), pos[1] - (y_feet - fy)
+    if 0 <= px < img.get_width() and 0 <= py < img.get_height():
+        return img.get_at((int(px), int(py)))[3] > 60
+    return False
