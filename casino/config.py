@@ -27,8 +27,8 @@ def luck(game, prefs):
 
 # Look of the game machines ("modern", "retro" or "tower") and of Doris
 # ("classic", "beehive" or "visor").
-CABINET_STYLE = "retro"
-DORIS_LOOK = "beehive"
+CABINET_STYLE = "tower"
+DORIS_LOOK = "visor"
 DORIS_EVERY = (25, 70)     # seconds between Doris's strolls (random in this range)
 
 # Colors: a bright, warm casino floor.

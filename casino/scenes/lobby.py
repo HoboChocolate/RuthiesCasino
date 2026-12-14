@@ -14,6 +14,7 @@ from .. import ui
 WALL_BOTTOM = 650
 CAGE = pygame.Rect(1170, 250, 390, 400)   # the alcove in the back wall
 CAGE_WINDOW_X = CAGE.centerx              # where Doris stands to do business
+BOSS_ORIGIN = (CAGE.centerx - 150, CAGE.y + 17)   # where the cashier's picture sits
 MACH_W, MACH_H, MACH_Y = 300, 564, 400
 
 
@@ -68,21 +69,10 @@ def _draw_cage(surf, r):
                                              r.bottomright])
     pygame.draw.polygon(surf, (35, 10, 24), [r.topleft, r.topright, back.topright, back.topleft])
     surf.blit(gfx.wood(back.size, 4, (110, 58, 30)), back)
-    # money and chips on the back shelf
-    shelf_y = back.y + 175
-    pygame.draw.rect(surf, (70, 36, 18), (back.x, shelf_y, back.w, 12))
-    cols = [(220, 40, 50), (40, 100, 220), (30, 160, 80), (30, 30, 30), (240, 200, 60)]
-    for i, col in enumerate(cols):
-        cx = back.x + 40 + i * (back.w - 80) // 4
-        for k in range(4 + (i * 3) % 4):
-            y = shelf_y - 14 - k * 10
-            pygame.draw.ellipse(surf, ui.darken(col, 40), (cx - 20, y + 3, 40, 13))
-            pygame.draw.ellipse(surf, col, (cx - 20, y, 40, 13))
-    for i in range(3):
-        b = pygame.Rect(back.x + 30 + i * 90, back.y + 40, 70, 34)
-        pygame.draw.rect(surf, (120, 180, 110), b, border_radius=4)
-        pygame.draw.rect(surf, (60, 120, 60), b, 2, border_radius=4)
-        pygame.draw.circle(surf, (60, 120, 60), b.center, 9, 2)
+    # the cashier himself, reading the racing form
+    from .. import people
+    man = people.cashier_man(300, 250)
+    surf.blit(man, (back.centerx - 150, back.y + 250 - 250))
     # brass bars over the window (upper part only, like a real cage)
     win = pygame.Rect(back.x, back.y, back.w, 250)
     for x in range(win.x + 16, win.right, 30):
@@ -120,16 +110,20 @@ class DorisWalker:
         self.dir = 1
         self.dist = 0.0
         self.plan = []
-        self.warm = 0
+        self.ready = doris.warm_up(look, self.HEIGHT)
+        self.drink = False
+        self.smoke = []          # (x, y, age) puffs she leaves behind
+        self.puff_t = 0.0
 
     def _new_trip(self):
+        self.drink = random.random() < 0.35
         self.dir = random.choice((1, -1))
         self.x = -220.0 if self.dir > 0 else C.WIDTH + 220.0
         exit_x = C.WIDTH + 240.0 if self.dir > 0 else -240.0
         back_x = -240.0 if self.dir > 0 else C.WIDTH + 240.0
         plan = []
         if random.random() < 0.45:
-            plan.append(("walk", CAGE_WINDOW_X - 60 * self.dir))
+            plan.append(("walk", float(CAGE_WINDOW_X)))
             plan.append(("cashier", random.uniform(6, 11)))
             plan.append(("walk", exit_x if random.random() < 0.5 else back_x))
         else:
@@ -140,14 +134,21 @@ class DorisWalker:
         self.plan = plan
         self.state = "walk"
 
+    def _facing(self):
+        return 0 if self.at_cashier else self.dir
+
     def update(self, dt):
+        # smoke she leaves behind drifts up and fades
+        self.smoke = [(x + 4 * dt, y - 14 * dt, a + dt) for x, y, a in self.smoke if a < 4.0]
+        if self.state != "away":
+            self.puff_t -= dt
+            if self.puff_t <= 0:
+                self.puff_t = random.uniform(0.35, 0.7)
+                ox, oy = doris.cigarette_tip(self.HEIGHT, self._facing())
+                self.smoke.append((self.x + ox, WALL_BOTTOM + 8 + oy, 0.0))
         if self.state == "away":
-            if self.warm < doris.FRAMES * 2:   # draw her frames ahead of time, one per tick
-                doris.frame(self.look, self.warm % doris.FRAMES, self.HEIGHT,
-                            1 if self.warm < doris.FRAMES else -1)
-                self.warm += 1
             self.timer -= dt
-            if self.timer <= 0:
+            if self.timer <= 0 and self.ready.is_set():
                 self._new_trip()
             return
         if not self.plan:
@@ -177,14 +178,26 @@ class DorisWalker:
         return self.state != "away" and self.plan and self.plan[0][0] == "cashier"
 
     def draw(self, surf, t):
+        for x, y, age in self.smoke:
+            k = min(1.0, age / 4.0)
+            r = int(4 + k * 16)
+            a = int(150 * (1 - k) ** 0.8)
+            p = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
+            pygame.draw.circle(p, (225, 225, 232, a), (r + 1, r + 1), r)
+            surf.blit(p, (int(x) - r, int(y) - r))
         if self.state == "away":
             return
         moving = self.plan and self.plan[0][0] == "walk"
-        i = int(self.dist / self.STEP) if moving else 0
-        doris.draw(surf, self.look, int(self.x), WALL_BOTTOM + 8, self.HEIGHT, i, self.dir)
+        facing = self._facing()
+        if facing == 0:
+            i = int(t * 3)
+        else:
+            i = int(self.dist / self.STEP) if moving else 0
+        doris.draw(surf, self.look, int(self.x), WALL_BOTTOM + 8, self.HEIGHT, i, facing,
+                   drink=self.drink)
         if self.at_cashier:
             b = pygame.Rect(0, 0, 86, 64)
-            b.midbottom = (int(self.x) + 10 * self.dir, WALL_BOTTOM - self.HEIGHT + 10)
+            b.midbottom = (int(self.x) - 110, WALL_BOTTOM - self.HEIGHT + 40)
             ui.panel(surf, b, color=(255, 255, 255), border=(60, 60, 60), radius=24, alpha=240,
                      width=3)
             ui.text(surf, "$", 46, (30, 140, 60), center=b.center, shadow=False)
@@ -273,6 +286,9 @@ class Lobby(ui.Scene):
             ui.text(surf, "Ruthie's Casino", 74, C.GOLD, center=(570, 210), kind="serif",
                     outline=3, outline_color=(110, 30, 0))
         self._cashier_sign(surf, t)
+        from .. import people
+        tx, ty = people.cigar_tip(300, 250)
+        people.smoke(surf, BOSS_ORIGIN[0] + tx, BOSS_ORIGIN[1] + ty, t)
         self.doris.draw(surf, t)
         for kind, label, color, r in self.spots:
             self._machine(surf, kind, label, color, r, t, self.hover == kind)

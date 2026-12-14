@@ -16,7 +16,9 @@ and only used for the sound effects.
 ## What's inside
 
 * **Casino floor** – touch a machine to play, or the cashier's window set into the back
-  wall. Keep an eye out for Doris, a life-long regular who shuffles by now and then.
+  wall, where the cashier reads the racing form behind the bars. Keep an eye out for
+  Doris, a life-long regular who shuffles by now and then (sometimes with a cocktail)
+  and stops at the cage to do business.
 * **Top bar (on every screen)** – your credits, plus LUCKY MODE, LOBBY, CASHIER, SOUND
   and EXIT buttons.
 * **Cashier's cage** – get more credits, cash out, and see your lucky numbers.
@@ -41,7 +43,8 @@ cards, balls or spin). The chances are the `LUCK` numbers in `casino/config.py`.
 
 `casino/config.py` picks the machine style (`CABINET_STYLE`: modern, retro or tower)
 and Doris's look (`DORIS_LOOK`: classic, beehive or visor), and how often she strolls by.
-`python3 tools/mockups.py OUT_DIR` draws comparison sheets of all of them, and
+Doris's pictures are drawn in the background the first time and kept in
+`~/.ruthies_casino/cache`. `python3 tools/mockups.py OUT_DIR` draws comparison sheets of all of them, and
 `python3 tools/make_logo.py` redraws the sign in `assets/logo.png`.
 
 ## For developers
