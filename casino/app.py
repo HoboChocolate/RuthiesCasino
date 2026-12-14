@@ -126,6 +126,24 @@ class StatusBar:
             b.draw(surf, mouse)
 
 
+_watermark = None
+
+
+def watermark():
+    """A small, faint HoboChocolate mark tucked into the bottom right corner."""
+    global _watermark
+    if _watermark is None:
+        f = ui.font(15, "bold")
+        text = f.render("HoboChocolate", True, (244, 234, 224))
+        shadow = f.render("HoboChocolate", True, (0, 0, 0))
+        img = pygame.Surface((text.get_width() + 2, text.get_height() + 2), pygame.SRCALPHA)
+        img.blit(shadow, (1, 1))
+        img.blit(text, (0, 0))
+        img.set_alpha(120)
+        _watermark = (img, img.get_rect(bottomright=(C.WIDTH - 8, C.HEIGHT - 1)))
+    return _watermark
+
+
 def _person_icon(surf, center, color):
     """A little head-and-shoulders symbol for the player box."""
     x, y = center
@@ -388,6 +406,7 @@ class App:
             self.toast.update(dt)
             self.scene.draw(self.screen)
             self.status.draw(self.screen)
+            self.screen.blit(*watermark())
             if self.modal:
                 self.modal.draw(self.screen, self.mouse)
             self.toast.draw(self.screen)
