@@ -95,6 +95,11 @@ class Keno(unittest.TestCase):
             self.assertTrue(0.9 < K.return_rate(s) < 1.05, s)
             self.assertTrue(0.9 < K.return_rate(s, True) < 1.05, s)
 
+    def test_zero_hits_never_pay(self):
+        for table in (K.PAYTABLE, K.POWER_PAYTABLE):
+            for spots, pays in table.items():
+                self.assertNotIn(0, pays, spots)
+
     def test_play(self):
         balls, hits, pay = K.play([1, 2, 3, 4, 5], luck=0.5)
         self.assertEqual(len(set(balls)), 20)
