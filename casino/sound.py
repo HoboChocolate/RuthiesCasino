@@ -1,0 +1,87 @@
+"""Little casino sounds, made with math so no sound files are needed."""
+import math
+
+import pygame
+
+RATE = 44100
+
+try:
+    import numpy as np
+except ImportError:  # sounds are optional
+    np = None
+
+
+def _tone(freqs, dur, vol=0.35, shape="sine", decay=6.0):
+    n = int(RATE * dur)
+    t = np.arange(n) / RATE
+    wave = np.zeros(n)
+    for f in freqs:
+        if shape == "square":
+            wave += np.sign(np.sin(2 * math.pi * f * t)) * 0.5
+        else:
+            wave += np.sin(2 * math.pi * f * t)
+    wave /= max(1, len(freqs))
+    env = np.exp(-decay * t)
+    attack = min(n, int(RATE * 0.005))
+    env[:attack] *= np.linspace(0, 1, attack)
+    return wave * env * vol
+
+
+def _seq(notes, gap=0.0):
+    parts = []
+    for freqs, dur, kw in notes:
+        parts.append(_tone(freqs, dur, **kw))
+        if gap:
+            parts.append(np.zeros(int(RATE * gap)))
+    return np.concatenate(parts)
+
+
+def _noise(dur, vol=0.2, decay=40):
+    n = int(RATE * dur)
+    t = np.arange(n) / RATE
+    return np.random.uniform(-1, 1, n) * np.exp(-decay * t) * vol
+
+
+class Sounds:
+    def __init__(self, enabled=True):
+        self.enabled = enabled
+        self.sounds = {}
+        if np is None:
+            return
+        try:
+            if not pygame.mixer.get_init():
+                pygame.mixer.init(RATE, -16, 2, 512)
+        except pygame.error:
+            return
+        C5, E5, G5, C6, E6, G6 = 523, 659, 784, 1047, 1319, 1568
+        raw = {
+            "click": _tone([900], 0.05, vol=0.25, decay=60),
+            "deal": _noise(0.06, vol=0.25, decay=60),
+            "hold": _tone([660, 990], 0.08, vol=0.25, decay=30),
+            "bet": _tone([520, 780], 0.09, vol=0.3, decay=25),
+            "coin": _seq([([1800, 2400], 0.07, {"vol": 0.25, "decay": 30}),
+                          ([2400, 3000], 0.12, {"vol": 0.25, "decay": 20})]),
+            "win": _seq([([C5], 0.1, {}), ([E5], 0.1, {}), ([G5], 0.1, {}),
+                         ([C6, G5], 0.35, {"decay": 4})]),
+            "bigwin": _seq([([C5, E5], 0.12, {}), ([E5, G5], 0.12, {}), ([G5, C6], 0.12, {}),
+                            ([C6, E6], 0.12, {}), ([E6, G6], 0.12, {}),
+                            ([C6, E6, G6], 0.8, {"decay": 2})]),
+            "lose": _seq([([392], 0.12, {"vol": 0.2}), ([330], 0.2, {"vol": 0.2})]),
+            "reel": _tone([180, 260], 0.12, vol=0.35, shape="square", decay=35),
+            "spin": _seq([([300 + i * 40], 0.04, {"vol": 0.15, "decay": 40}) for i in range(10)]),
+            "ball": _tone([1200, 1500], 0.07, vol=0.2, decay=40),
+            "hit": _seq([([1568, 2093], 0.12, {"vol": 0.3, "decay": 18})]),
+            "lever": _noise(0.25, vol=0.3, decay=12),
+        }
+        for k, wave in raw.items():
+            data = np.clip(wave, -1, 1)
+            pcm = (data * 32767).astype(np.int16)
+            stereo = np.ascontiguousarray(np.column_stack([pcm, pcm]))
+            try:
+                self.sounds[k] = pygame.sndarray.make_sound(stereo)
+            except (pygame.error, ValueError):
+                pass
+
+    def play(self, name):
+        if self.enabled and name in self.sounds:
+            self.sounds[name].play()

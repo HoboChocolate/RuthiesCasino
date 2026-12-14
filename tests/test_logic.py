@@ -1,0 +1,117 @@
+"""Quick rule checks. Run: python3 -m unittest discover tests"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from casino.games import keno_logic as K  # noqa: E402
+from casino.games import poker_logic as PL  # noqa: E402
+from casino.games import slots_logic as SL  # noqa: E402
+
+V = PL.VARIANTS_BY_KEY
+
+
+def h(s):
+    """'AS KS QS JS 10S' -> cards; 'X' is the joker."""
+    out = []
+    m = {"A": 14, "K": 13, "Q": 12, "J": 11}
+    for t in s.split():
+        if t == "X":
+            out.append(PL.JOKER)
+        else:
+            r, su = t[:-1], t[-1]
+            out.append((m.get(r) or int(r), su))
+    return out
+
+
+class Poker(unittest.TestCase):
+    def ev(self, key, s):
+        return PL.evaluate(h(s), V[key])
+
+    def test_jacks(self):
+        self.assertEqual(self.ev("jacks", "AS KS QS JS 10S"), "royal")
+        self.assertEqual(self.ev("jacks", "9S KS QS JS 10S"), "straight_flush")
+        self.assertEqual(self.ev("jacks", "AS 2S 3S 4S 5S"), "straight_flush")
+        self.assertEqual(self.ev("jacks", "AS 2D 3S 4S 5S"), "straight")
+        self.assertEqual(self.ev("jacks", "QS KD AS 2S 3S"), None)
+        self.assertEqual(self.ev("jacks", "9S 9D 9H 9C 3S"), "four_kind")
+        self.assertEqual(self.ev("jacks", "9S 9D 9H 3C 3S"), "full_house")
+        self.assertEqual(self.ev("jacks", "9S 2S 7S 3S KS"), "flush")
+        self.assertEqual(self.ev("jacks", "9S 9D 9H 2C 3S"), "three_kind")
+        self.assertEqual(self.ev("jacks", "9S 9D 4H 4C 3S"), "two_pair")
+        self.assertEqual(self.ev("jacks", "JS JD 4H 5C 3S"), "jacks")
+        self.assertEqual(self.ev("jacks", "10S 10D 4H 5C 3S"), None)
+        self.assertEqual(self.ev("tens", "10S 10D 4H 5C 3S"), "tens")
+
+    def test_bonus(self):
+        self.assertEqual(self.ev("bonus", "AS AD AH AC 3S"), "four_aces")
+        self.assertEqual(self.ev("bonus", "3S 3D 3H 3C KS"), "four_low")
+        self.assertEqual(self.ev("bonus", "8S 8D 8H 8C KS"), "four_mid")
+        self.assertEqual(self.ev("double_double", "AS AD AH AC 3S"), "four_aces_kicker")
+        self.assertEqual(self.ev("double_double", "AS AD AH AC 9S"), "four_aces")
+        self.assertEqual(self.ev("double_double", "3S 3D 3H 3C AS"), "four_low_kicker")
+        self.assertEqual(self.ev("double_double", "3S 3D 3H 3C KS"), "four_low")
+
+    def test_deuces(self):
+        self.assertEqual(self.ev("deuces", "AS KS QS JS 10S"), "natural_royal")
+        self.assertEqual(self.ev("deuces", "2S 2D 2H 2C 10S"), "four_deuces")
+        self.assertEqual(self.ev("deuces", "2S KS QS JS 10S"), "wild_royal")
+        self.assertEqual(self.ev("deuces", "2S 2D 9H 9C 9S"), "five_kind")
+        self.assertEqual(self.ev("deuces", "2S 5S 6S 7S 9S"), "straight_flush")
+        self.assertEqual(self.ev("deuces", "2S 2D 9H 4C 9S"), "four_kind")
+        self.assertEqual(self.ev("deuces", "2S 4D 4H 9C 9S"), "full_house")
+        self.assertEqual(self.ev("deuces", "2S 4S 7S 9S KS"), "flush")
+        self.assertEqual(self.ev("deuces", "2S 4D 5H 6C 8S"), "straight")
+        self.assertEqual(self.ev("deuces", "2S 2D 5H 9C KS"), "three_kind")
+        self.assertEqual(self.ev("deuces", "2S 4D 5H 9C KS"), None)
+        self.assertEqual(self.ev("deuces", "AS AD 5H 5C KS"), None)
+
+    def test_joker(self):
+        self.assertEqual(self.ev("joker", "X KS QS JS 10S"), "wild_royal")
+        self.assertEqual(self.ev("joker", "X 9S 9D 9H 9C"), "five_kind")
+        self.assertEqual(self.ev("joker", "X KS 4D 7H 9C"), "kings")
+        self.assertEqual(self.ev("joker", "X QS 4D 7H 9C"), None)
+        self.assertEqual(self.ev("joker", "KS KD 4D 7H 9C"), "kings")
+        self.assertEqual(self.ev("joker", "QS QD 4D 7H 9C"), None)
+        self.assertEqual(self.ev("joker", "X 4S 4D 7H 7C"), "full_house")
+
+    def test_payout(self):
+        v = V["jacks"]
+        self.assertEqual(v.payout("royal", 5), 4000)
+        self.assertEqual(v.payout("royal", 4), 1000)
+        self.assertEqual(v.payout("full_house", 5), 45)
+
+    def test_round(self):
+        r = PL.PokerRound(V["joker"], luck=1.0)
+        final = r.draw([True, False, True, False, False])
+        self.assertEqual(len(final), 5)
+        self.assertEqual(len(set(final)), 5)
+
+
+class Keno(unittest.TestCase):
+    def test_rates(self):
+        for s in range(2, 11):
+            self.assertTrue(0.9 < K.return_rate(s) < 1.05, s)
+            self.assertTrue(0.9 < K.return_rate(s, True) < 1.05, s)
+
+    def test_play(self):
+        balls, hits, pay = K.play([1, 2, 3, 4, 5], luck=0.5)
+        self.assertEqual(len(set(balls)), 20)
+
+
+class Slots(unittest.TestCase):
+    def test_rates(self):
+        for m in SL.MACHINES:
+            self.assertTrue(0.95 < m.return_rate() < 1.03, m.name)
+
+    def test_wild(self):
+        m = SL.MACHINES_BY_KEY["doubler"]
+        self.assertEqual(m.line_pay(["wild", "seven", "seven"], 1), 400)
+        self.assertEqual(m.line_pay(["wild", "wild", "seven"], 1), 800)
+        self.assertEqual(m.line_pay(["wild", "wild", "wild"], 3), 2500)
+        self.assertEqual(m.line_pay(["wild", "blank", "blank"], 1), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
