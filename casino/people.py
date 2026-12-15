@@ -20,7 +20,23 @@ def _dk(c, a):
     return tuple(max(0, int(v - a)) for v in c[:3])
 
 
-def cashier_man(w=300, h=250, page=0):
+# Where Louie is looking: (pupil x, pupil y, how far his upper lids come down).
+# Units are his drawing's (300 x 250); the eye whites are 14 x 9.
+READING = (0, 2, 0.6)        # eyes down on the racing form
+AT_PLAYER = (0, -0.5, 0)     # looking straight out at whoever is at the window
+
+
+def at_doris(dx):
+    """Looking toward Doris: dx from -3 (far to the left on screen) to 3 (far right)."""
+    return (max(-3, min(3, dx)), 0.8, 0.15)
+
+
+# The part of his drawing that holds the brows and eyes, so a new look can be
+# pasted over the floor picture without redrawing the whole cage.
+EYE_BOX = (124, 45, 52, 24)
+
+
+def cashier_man(w=300, h=250, page=0, eyes=READING):
     """Returns a surface w x h; his paper sits at the bottom edge (the counter)."""
     W, H = w * SS, h * SS
     s = pygame.Surface((W, H), pygame.SRCALPHA)
@@ -77,12 +93,23 @@ def cashier_man(w=300, h=250, page=0):
     ball(SKIN, cx, h - 186, 38)
     ball(_dk(SKIN, 15), cx - 38, h - 184, 8)
     ball(_dk(SKIN, 15), cx + 38, h - 184, 8)
-    # heavy brows, eyes looking over the paper, five o'clock shadow
+    # heavy brows, eyes (see LOOKS), five o'clock shadow
+    px, py, lid = eyes
     for sgn in (-1, 1):
         ex = cx + sgn * 14
-        pygame.draw.ellipse(s, (250, 248, 240), pygame.Rect(P(ex - 7, h - 196), (L(14), L(9))))
-        pygame.draw.circle(s, (50, 35, 25), P(ex + 2 * sgn * 0 + 1, h - 191), L(3))
-        pygame.draw.line(s, (40, 30, 26), P(ex - 10, h - 202 + sgn * 0), P(ex + 9, h - 200 - sgn),
+        white = pygame.Rect(P(ex - 7, h - 196), (L(14), L(9)))
+        e = pygame.Surface(white.size, pygame.SRCALPHA)
+        e.fill((250, 248, 240))
+        pygame.draw.circle(e, (50, 35, 25), (L(7 + px), L(4.5 + py)), L(3))
+        if lid > 0:   # upper lid comes down when he reads
+            ly = L(9 * lid * 0.5)
+            e.fill(_dk(SKIN, 12), pygame.Rect(0, 0, white.w, ly))
+            pygame.draw.line(e, (90, 60, 50), (0, ly), (white.w, ly), L(1))
+        m = pygame.Surface(white.size, pygame.SRCALPHA)
+        pygame.draw.ellipse(m, (255, 255, 255, 255), m.get_rect())
+        s.blit(gfx.mask_shape(e, m), white)
+        drop = lid * 2
+        pygame.draw.line(s, (40, 30, 26), P(ex - 10, h - 202 + drop), P(ex + 9, h - 200 - sgn + drop),
                          L(4))
     stubble = pygame.Surface((W, H), pygame.SRCALPHA)
     pygame.draw.ellipse(stubble, (60, 50, 50, 70), pygame.Rect(P(cx - 30, h - 180), (L(60), L(40))))

@@ -9,6 +9,7 @@ from .. import cabinets
 from .. import config as C
 from .. import doris
 from .. import gfx
+from .. import people
 from .. import ui
 
 WALL_BOTTOM = 650
@@ -95,6 +96,23 @@ def cage_front():
         _draw_cage_front(surf, CAGE)
         _cage_front = surf
     return _cage_front
+
+
+_eye_patches = {}
+
+
+def louie_eyes(look):
+    """(picture, position) of Louie's brows and eyes for one look, cut from his drawing."""
+    if look not in _eye_patches:
+        from .. import people
+        man = pygame.transform.smoothscale(people.cashier_man(300, 250, eyes=look),
+                                           (BOSS_W, BOSS_H))
+        bx, by, bw, bh = people.EYE_BOX
+        r = pygame.Rect(int(bx * BOSS_SCALE), int(by * BOSS_SCALE),
+                        int(bw * BOSS_SCALE) + 2, int(bh * BOSS_SCALE) + 2)
+        _eye_patches[look] = (man.subsurface(r).copy(),
+                              (BOSS_ORIGIN[0] + r.x, BOSS_ORIGIN[1] + r.y))
+    return _eye_patches[look]
 
 
 def _draw_cage_front(surf, r):
@@ -299,6 +317,16 @@ class DorisWalker:
         return self.state != "away" and bool(self.plan) and self.plan[0][0] in ("cashier", "door")
 
     @property
+    def visiting(self):
+        """True while she heads for the cashier's window or stands at it."""
+        if self.state == "away" or not self.plan:
+            return False
+        if self.plan[0][0] == "cashier":
+            return True
+        return (self.plan[0][0] == "walk" and len(self.plan) > 1 and
+                self.plan[1][0] == "cashier" and abs(self.x - CAGE_WINDOW_X) < 450)
+
+    @property
     def door_open(self):
         """0..1: how far the Bingo Hall doors are open while she goes in."""
         if self.state != "away" and self.plan and self.plan[0][0] == "door":
@@ -369,6 +397,9 @@ class Lobby(ui.Scene):
         self.press = None
         self.cabs = {}
         self.doris = DorisWalker(C.DORIS_LOOK)
+        self.louie_dx = 0.0       # where Louie's eyes point when he looks at Doris
+        louie_eyes(people.READING)
+        louie_eyes(people.AT_PLAYER)
         self.buttons = [
             ui.Button((1210, 900, 330, 80), "FULL SCREEN", app.toggle_fullscreen,
                       color=(60, 90, 160), size=32),
@@ -419,6 +450,18 @@ class Lobby(ui.Scene):
 
     def update(self, dt):
         self.doris.update(dt)
+        # Louie's eyes follow Doris smoothly when she comes to the window
+        target = max(-3.4, min(3.4, (self.doris.x - CAGE_WINDOW_X) / 110))
+        step = 12 * dt
+        self.louie_dx += max(-step, min(step, target - self.louie_dx))
+
+    def _louie_look(self):
+        """Reading, unless the player is at the cage or Doris is coming to it."""
+        if self.hover == "cashier":
+            return people.AT_PLAYER
+        if self.doris.visiting:
+            return people.at_doris(round(self.louie_dx))
+        return people.READING
 
     def draw(self, surf):
         t = self.app.time
@@ -436,8 +479,11 @@ class Lobby(ui.Scene):
         else:
             ui.text(surf, "Ruthie's Casino", 74, C.GOLD, center=(672, 210), kind="serif",
                     outline=3, outline_color=(110, 30, 0))
+        look = self._louie_look()
+        if look != people.READING:      # the floor picture already has him reading
+            patch, at = louie_eyes(look)
+            surf.blit(patch, at)
         self._cashier_sign(surf, t)
-        from .. import people
         draw_fan(surf, t)
         tx, ty = people.cigar_tip(300, 250)
         people.smoke(surf, BOSS_ORIGIN[0] + tx * BOSS_SCALE, BOSS_ORIGIN[1] + ty * BOSS_SCALE, t)

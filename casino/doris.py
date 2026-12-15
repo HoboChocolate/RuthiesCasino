@@ -300,7 +300,7 @@ def _frame(look, phase, height, drink=False):
     b = abs(math.sin(phase * 2 * math.pi)) * 3
     wl = max(0.0, math.sin(phase * 2 * math.pi + 0.6)) * 5
 
-    tx = -150
+    tx = -118                                                     # cart close behind her
     pen.line(INK, (tx + 22, -14), (-50, -126 - b), 2.4)          # pull strap
     _tank(pen, tx, look, b)
     # clear tubing up to her nose
@@ -447,7 +447,7 @@ def _rear(look, phase, height, drink=False):
     pen = _Pen(height)
     sway = math.sin(phase * 2 * math.pi) * 2
     # oxygen tank cart beside her
-    tx = -78
+    tx = -72
     pen.line(INK, (tx + 10, -40), (-30, -120), 2.4)
     _tank(pen, tx, look, 0)
     # walker legs peeking out on both sides (it's in front of her)
@@ -569,7 +569,7 @@ def draw(surf, look, x, y_feet, height, i, facing=1, shadow=True, drink=False):
 # Drawing all her frames takes a few seconds, so it happens in the background
 # the first time and is then kept on disk.
 # ---------------------------------------------------------------------------
-ART_VERSION = 2
+ART_VERSION = 3          # bump whenever her drawing changes, so old cached frames are redrawn
 
 
 def _all_keys():
