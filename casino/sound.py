@@ -56,12 +56,16 @@ class Sounds:
         self.voices = []
         self.voice_channel = None
         self._last_voice = None
+        self.ambience = None          # the lobby's soft background loop
+        self.ambience_channel = None
+        self._ambience_on = False
         try:
             if not pygame.mixer.get_init():
                 pygame.mixer.init(RATE, -16, 2, 512)
         except pygame.error:
             return
         self._load_voices()
+        self._load_ambience()
         if np is None:
             return
         C5, E5, G5, C6, E6, G6 = 523, 659, 784, 1047, 1319, 1568
@@ -102,6 +106,31 @@ class Sounds:
                 continue
             snd.set_volume(config.DORIS_VOLUME)
             self.voices.append(snd)
+
+    def _load_ambience(self):
+        from . import config
+        path = os.path.join(VOICE_DIR, "ambience_lobby.ogg")
+        try:
+            self.ambience = pygame.mixer.Sound(path)
+            self.ambience.set_volume(config.AMBIENCE_VOLUME)
+            pygame.mixer.set_reserved(1)          # its own channel, never borrowed
+            self.ambience_channel = pygame.mixer.Channel(0)
+        except (pygame.error, FileNotFoundError, OSError):
+            self.ambience = None
+
+    def lobby_ambience(self, want):
+        """Keep the background loop playing (softly) only while it's wanted and sound is on.
+        Safe to call every frame."""
+        want = bool(want and self.enabled and self.ambience is not None)
+        if want == self._ambience_on:
+            return
+        self._ambience_on = want
+        if self.ambience_channel is None:
+            return
+        if want:
+            self.ambience_channel.play(self.ambience, loops=-1, fade_ms=1500)
+        else:
+            self.ambience_channel.fadeout(600)
 
     def doris_says(self):
         """A random line from Doris; never while the sound is off or she's still talking."""

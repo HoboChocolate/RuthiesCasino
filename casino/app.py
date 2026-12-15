@@ -374,6 +374,7 @@ class App:
                                 detail="Your credits are saved. See you next time!")
 
     def quit(self):
+        self.sounds.lobby_ambience(False)
         self.remember()
         self.running = False
 
@@ -403,6 +404,7 @@ class App:
                 script(self, frames)
             self.scene.update(dt)
             self.status.update(dt)
+            self.sounds.lobby_ambience(self.scene_name == "lobby")
             self.toast.update(dt)
             self.scene.draw(self.screen)
             self.status.draw(self.screen)
