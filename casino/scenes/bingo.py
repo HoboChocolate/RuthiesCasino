@@ -255,9 +255,12 @@ class BingoScene(ui.Scene):
     def _draw_board(self, surf, called):
         ui.panel(surf, BOARD, color=(15, 8, 35), border=C.GOLD, radius=14, alpha=240)
         last = self.balls[self.shown - 1] if self.shown else None
-        cw, ch = 54, 42
+        # Rows fit inside the gold border with room to spare at the bottom, so the
+        # border never shows between the numbers.
+        cw, ch, gap = 54, 41, 3
+        top = BOARD.y + (BOARD.h - (5 * ch + 4 * gap)) // 2
         for row in range(5):
-            y = BOARD.y + 12 + row * (ch + 3)
+            y = top + row * (ch + gap)
             lab = pygame.Rect(BOARD.x + 10, y, 46, ch)
             pygame.draw.rect(surf, LETTER_COLORS[row], lab, border_radius=8)
             ui.text(surf, B.LETTERS[row], 30, (20, 20, 30) if row == 2 else C.WHITE,
