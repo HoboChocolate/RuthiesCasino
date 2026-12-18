@@ -76,3 +76,7 @@ Doris's pictures are drawn in the background the first time and kept in
 
 * `python3 -m unittest discover tests` – rules checks
 * `python3 tools/snap.py lobby out.png` – headless screenshot of a room
+
+## License
+
+MIT. See [LICENSE](LICENSE). This covers the code, the artwork drawn by the program, and the sound files in `assets/sounds`.
