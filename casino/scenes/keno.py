@@ -20,10 +20,15 @@ def cell_rect(n):
                        CELL_W - 6, CELL_H - 6)
 
 
+CELLS = [cell_rect(n) for n in range(1, K.NUMBERS + 1)]
+
+
 class KenoScene(ui.Scene):
     title = "Video Keno"
     SCREEN = pygame.Rect(22, 106, 1556, 752)
+    SIDE = pygame.Rect(992, 116, 566, 648)
     glass_rects = (SCREEN,)
+    unseen = ("timer", "shown", "hits")
 
     def __init__(self, app):
         super().__init__(app)
@@ -195,6 +200,19 @@ class KenoScene(ui.Scene):
                 self._finish()
 
     # ------------------------------------------------------------------ drawing
+    def moment(self):
+        """The number under the mouse, which lights up."""
+        if self.state == "drawing":
+            return None
+        return pygame.Rect(self.app.mouse, (1, 1)).collidelist(CELLS)
+
+    def parts(self):
+        parts = super().parts()
+        if self.shown:
+            parts["ball"] = (self.shown, CELLS[self.balls[self.shown - 1] - 1].inflate(12, 12))
+        parts["side"] = ((self.shown, self.hits), self.SIDE)
+        return parts
+
     def draw(self, surf):
         from .. import cabinets
         surf.blit(cabinets.machine_front(C.CABINET_STYLE, (130, 50, 190), [self.SCREEN],
@@ -206,8 +224,11 @@ class KenoScene(ui.Scene):
         ui.panel(surf, board, color=(15, 10, 45), border=C.GOLD, radius=16, alpha=240)
         mouse = self.app.mouse
         picks = set(self.picks)
+        clip = surf.get_clip()
         for n in range(1, K.NUMBERS + 1):
-            r = cell_rect(n)
+            r = CELLS[n - 1]
+            if not clip.colliderect(r.inflate(12, 12)):
+                continue
             picked, hit = n in picks, n in drawn
             if picked and hit:
                 pygame.draw.rect(surf, (40, 200, 90), r, border_radius=12)
@@ -244,7 +265,9 @@ class KenoScene(ui.Scene):
         self.draw_buttons(surf)
 
     def _draw_side(self, surf, last):
-        side = pygame.Rect(992, 116, 566, 648)
+        side = self.SIDE
+        if not surf.get_clip().colliderect(side):
+            return
         ui.panel(surf, side, color=(15, 10, 45), border=C.GOLD, radius=16, alpha=240)
         spots = len(self.picks)
         table = K.table_for(self.power, self.app.lucky)

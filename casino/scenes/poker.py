@@ -49,6 +49,7 @@ def auto_holds(hand, variant):
 
 class PokerScene(ui.Scene):
     title = "Video Poker"
+    unseen = ("reveal", "result_time", "result_delay", "_warm_todo", "_warm_style")
 
     def __init__(self, app):
         super().__init__(app)
@@ -292,6 +293,11 @@ class PokerScene(ui.Scene):
             art.card_face(self._warm_todo.pop(), style, CARD_W, CARD_H)
 
     # ------------------------------------------------------------------ drawing
+    def moment(self):
+        done = getattr(self, "result_delay", 0) <= 0
+        return ([t > 0 for t in self.reveal], done,
+                self.last_cat and int(self.result_time * 4) % 2)
+
     def draw(self, surf):
         surf.blit(self._bg(), (0, 0))
         if self.mode == "menu":
@@ -339,9 +345,7 @@ class PokerScene(ui.Scene):
             if not self.hand:
                 surf.blit(art.card_back(style, CARD_W, CARD_H), r)
                 continue
-            shadow = pygame.Surface((CARD_W, CARD_H), pygame.SRCALPHA)
-            pygame.draw.rect(shadow, (0, 0, 0, 90), shadow.get_rect(), border_radius=18)
-            surf.blit(shadow, r.move(6, 8))
+            ui.panel(surf, r.move(6, 8), color=(0, 0, 0), border=None, radius=18, alpha=90)
             if self.reveal[i] > 0:
                 surf.blit(art.card_back(style, CARD_W, CARD_H), r)
             else:

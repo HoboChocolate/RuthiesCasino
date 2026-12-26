@@ -71,6 +71,7 @@ class SlotsScene(ui.Scene):
     METERS = (pygame.Rect(34, 300, 286, 440), pygame.Rect(1372, 300, 196, 300),
               pygame.Rect(1372, 630, 196, 210))
     title = "Slots"
+    unseen = ("lever_t", "flash_t", "spin_t")
 
     def __init__(self, app):
         super().__init__(app)
@@ -226,6 +227,22 @@ class SlotsScene(ui.Scene):
             self._finish()
 
     # ------------------------------------------------------------------ drawing
+    def moment(self):
+        if self.mode == "menu":
+            return (int(self.app.time * 1.5) % 4,
+                    pygame.Rect(self.app.mouse, (1, 1)).collidelist(self.menu_rects))
+        return None
+
+    def parts(self):
+        parts = super().parts()
+        if self.mode == "play":
+            blink = (int(self.flash_t * 1.2) % len(self.win_lines), int(self.flash_t * 4) % 2) \
+                if self.win_lines and not self.spinning else None
+            window = pygame.Rect(REELS_X, REELS_Y, 3 * REEL_W + 2 * REEL_GAP, WINDOW_H)
+            parts["reels"] = (([r.pos for r in self.reels], blink), window.inflate(104, 20))
+            parts["lever"] = (self.lever_t, self._lever_rect().inflate(60, 60))
+        return parts
+
     def draw(self, surf):
         if self.mode == "menu":
             self._draw_menu(surf)
@@ -298,7 +315,7 @@ class SlotsScene(ui.Scene):
             rx = REELS_X + i * (REEL_W + REEL_GAP)
             rr = pygame.Rect(rx, REELS_Y, REEL_W, WINDOW_H)
             surf.blit(art.reel_bg(REEL_W, WINDOW_H), rr)
-            surf.set_clip(rr)
+            surf.set_clip(rr.clip(clip))
             n = len(reel.strip)
             base = math.floor(reel.pos)
             frac = reel.pos - base
@@ -388,7 +405,7 @@ class SlotsScene(ui.Scene):
         lr = self._lever_rect()
         base = pygame.Rect(lr.x, lr.y + 300, 64, 150)
         gfx.draw_shadow(surf, base, 14, 12, 140, (6, 8))
-        surf.blit(gfx.chrome(base.size, 16), base)
+        surf.blit(gfx.kept(gfx.chrome, base.size, 16), base)
         pygame.draw.rect(surf, (70, 70, 80), base, 2, border_radius=16)
         # lever goes down then comes back up
         t = self.lever_t

@@ -5,6 +5,7 @@ import os
 WIDTH, HEIGHT = 1600, 1000
 STATUS_H = 92
 FPS = 60
+FLOOR_FPS = 60               # how often the lobby's fan and smoke move (the web version uses 30)
 
 START_CREDITS = 1000          # credits on the very first run
 FIRST_PLAYER = "Ruthie"      # name for the first player (and for credits saved before players)

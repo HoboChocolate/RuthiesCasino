@@ -15,12 +15,15 @@ import os
 import pygame
 
 from . import config as C
+from . import paint
 from . import ui
 from .bank import Bank
 from .sound import Sounds
 
 
 class StatusBar:
+    AREA = pygame.Rect(0, 0, C.WIDTH, C.STATUS_H + 12)      # with the glow under the meter
+
     def __init__(self, app):
         self.app = app
         self.shown = float(app.bank.credits)
@@ -86,7 +89,16 @@ class StatusBar:
         self.b_lucky.color = (40, 160, 80) if lucky else (70, 90, 80)
         self.b_sound.sub = "ON" if self.app.sounds.enabled else "OFF"
 
+    def picture_key(self):
+        """Changes whenever the bar's picture does."""
+        app = self.app
+        hot = self.meter.collidepoint(app.mouse) and not app.scene.busy() and not app.modal
+        return (int(self.shown), app.bank.name, hot,
+                [paint.button_key(b, app.mouse) for b in self.buttons])
+
     def draw(self, surf):
+        if not surf.get_clip().colliderect(self.AREA):
+            return
         if self.bg is None:
             self.bg = ui.vgradient((C.WIDTH, C.STATUS_H), (55, 18, 72), (25, 6, 38))
         surf.blit(self.bg, (0, 0))
@@ -236,6 +248,7 @@ class App:
         self.scene_name = ""
         self.running = True
         self.modal = None
+        self.painter = paint.Painter()
         self.go(start_scene)
         self.status = StatusBar(self)
         if self.bank.prefs.get("fullscreen"):
@@ -378,6 +391,47 @@ class App:
         self.remember()
         self.running = False
 
+    def feed(self, ev):
+        """Pass one mouse, touch or key event to whatever should have it."""
+        if ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+            self.mouse = ev.pos
+        # Moving the mouse only matters where something lights up under it, and the
+        # rooms notice that themselves. Anything else may change the picture.
+        if ev.type != pygame.MOUSEMOTION or self.modal:
+            self.painter.touched = True
+        if self.modal:
+            self.modal.handle(ev, self.sounds)
+            if self.modal and self.modal.done:
+                self.modal = None
+        elif not self.status.handle(ev):
+            self.scene.handle(ev)
+
+    def paint(self, dt):
+        """Draw what changed since the last frame (see paint.py). True if anything did."""
+        parts = self.scene.parts()
+        parts["bar"] = (self.status.picture_key(), self.status.AREA)
+        if self.toast.time > 0:
+            parts["toast"] = ((self.toast.msg, self.toast.color), self.toast.rect().inflate(10, 10))
+        if self.modal:
+            # A box can blink (BLINK milliseconds) or move all the time (animated).
+            blink = getattr(self.modal, "BLINK", 0)
+            parts["modal"] = ((id(self.modal), blink and pygame.time.get_ticks() // blink,
+                               getattr(self.modal, "animated", False) and self.time), paint.FULL)
+        rects = self.painter.dirty(parts, dt)
+        for r in rects:
+            self.screen.set_clip(r)
+            self.draw()
+        self.screen.set_clip(None)
+        return bool(rects)
+
+    def draw(self):
+        self.scene.draw(self.screen)
+        self.status.draw(self.screen)
+        self.screen.blit(*watermark())
+        if self.modal:
+            self.modal.draw(self.screen, self.mouse)
+        self.toast.draw(self.screen)
+
     def run(self, max_frames=None, script=None):
         frames = 0
         while self.running:
@@ -392,27 +446,15 @@ class App:
                         self.bank.prefs.get("fullscreen"):
                     self.toggle_fullscreen()
                 else:
-                    if ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
-                        self.mouse = ev.pos
-                    if self.modal:
-                        self.modal.handle(ev, self.sounds)
-                        if self.modal and self.modal.done:
-                            self.modal = None
-                    elif not self.status.handle(ev):
-                        self.scene.handle(ev)
+                    self.feed(ev)
             if script:
                 script(self, frames)
             self.scene.update(dt)
             self.status.update(dt)
             self.sounds.lobby_ambience(self.scene_name == "lobby")
             self.toast.update(dt)
-            self.scene.draw(self.screen)
-            self.status.draw(self.screen)
-            self.screen.blit(*watermark())
-            if self.modal:
-                self.modal.draw(self.screen, self.mouse)
-            self.toast.draw(self.screen)
-            pygame.display.flip()
+            if self.paint(dt):
+                pygame.display.flip()
             frames += 1
             if max_frames and frames >= max_frames:
                 break

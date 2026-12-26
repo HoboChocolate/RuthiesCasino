@@ -172,6 +172,4 @@ def smoke(surf, x, y, t):
         sy = y - k * 80
         r = int(3 + k * 9)
         a = int(110 * (1 - k))
-        p = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
-        pygame.draw.circle(p, (220, 220, 228, a), (r + 1, r + 1), r)
-        surf.blit(p, (sx - r, sy - r))
+        surf.blit(gfx.kept(gfx.puff, r, (220, 220, 228), a), (sx - r, sy - r))

@@ -13,12 +13,6 @@ PLAYER_COLORS = [(200, 60, 120), (40, 110, 220), (25, 140, 90), (210, 120, 20),
                  (130, 60, 190), (20, 140, 150), (190, 50, 50), (90, 110, 40)]
 
 
-def _shade(surf):
-    shade = pygame.Surface((C.WIDTH, C.HEIGHT), pygame.SRCALPHA)
-    shade.fill((0, 0, 0, 170))
-    surf.blit(shade, (0, 0))
-
-
 class PlayerPicker:
     """Pick who's playing. Touching a name switches to that player's own credits."""
 
@@ -103,7 +97,7 @@ class PlayerPicker:
         return True  # nothing behind the box can be touched
 
     def draw(self, surf, mouse):
-        _shade(surf)
+        ui.shade(surf, 170)
         ui.panel(surf, self.box, color=(40, 15, 60), border=C.GOLD, radius=30, alpha=250, width=5)
         ui.text(surf, "Who's playing?", 64, C.GOLD, center=(self.box.centerx, self.box.y + 62),
                 kind="serif", outline=2, outline_color=(90, 30, 0))
@@ -127,6 +121,7 @@ KEY_ROWS = ["1234567890", "QWERTYUIOP", "ASDFGHJKL'", "ZXCVBNM-."]
 
 class NameEntry:
     """Type a name with big on-screen keys (or the real keyboard)."""
+    BLINK = 500             # milliseconds the cursor stays on, then off
 
     def __init__(self, app, title, start, on_done, back=None):
         self.app = app
@@ -204,7 +199,7 @@ class NameEntry:
         return True
 
     def draw(self, surf, mouse):
-        _shade(surf)
+        ui.shade(surf, 170)
         ui.panel(surf, self.box, color=(40, 15, 60), border=C.GOLD, radius=30, alpha=250, width=5)
         ui.fit_text(surf, self.title, 52, C.WHITE,
                     pygame.Rect(self.box.x + 40, self.box.y + 30, self.box.w - 80, 70))
@@ -216,7 +211,7 @@ class NameEntry:
         r = img.get_rect(center=field.center)
         if shown:
             surf.blit(img, r)
-        if (pygame.time.get_ticks() // 500) % 2 == 0:
+        if (pygame.time.get_ticks() // self.BLINK) % 2 == 0:
             x = r.right + 6 if shown else field.centerx
             pygame.draw.rect(surf, (255, 240, 170), (x, field.centery - 34, 5, 68))
         for b in self.buttons:
