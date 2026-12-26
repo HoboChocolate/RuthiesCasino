@@ -5,6 +5,7 @@ import pygame
 
 from .. import art
 from .. import config as C
+from .. import gfx
 from .. import ui
 from ..games import slots_logic as SL
 
@@ -30,6 +31,15 @@ def ease_out_back(t):
     c1 = 1.3
     c3 = c1 + 1
     return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2
+
+
+def _line_picture(pts, color, width):
+    """(picture, top left corner) of a line through pts."""
+    x, y = min(p[0] for p in pts) - width, min(p[1] for p in pts) - width
+    w, h = max(p[0] for p in pts) + width - x, max(p[1] for p in pts) + width - y
+    img = pygame.Surface((w + 1, h + 1), pygame.SRCALPHA)
+    pygame.draw.lines(img, color, False, [(px - x, py - y) for px, py in pts], width)
+    return img, (x, y)
 
 
 class Reel:
@@ -265,7 +275,7 @@ class SlotsScene(ui.Scene):
         ui.text(surf, "Choose a Slot Machine", 56, C.GOLD, center=(C.WIDTH // 2, 150), outline=2,
                 outline_color=(80, 20, 0))
         t = self.app.time
-        from .. import cabinets, gfx
+        from .. import cabinets
         for m, r in zip(SL.MACHINES, self.menu_rects):
             hover = r.collidepoint(self.app.mouse)
             th = THEMES[m.key]
@@ -381,7 +391,9 @@ class SlotsScene(ui.Scene):
                 col = LINE_COLORS[li]
                 pts = [(REELS_X - 14, ry[rows[0]])] + [(cx[i], ry[rows[i]]) for i in range(3)] + \
                       [(REELS_X + 3 * REEL_W + 2 * REEL_GAP + 14, ry[rows[2]])]
-                pygame.draw.lines(surf, col, False, pts, 5 if show else 3)
+                # drawn once and kept, so a slanted line looks the same in any redrawn patch
+                picture, at = gfx.kept(_line_picture, pts, col, 5 if show else 3)
+                surf.blit(picture, at)
                 tag = pygame.Rect(0, 0, 34, 34)
                 tag.center = (REELS_X - 32, ry[rows[0]] + (li - 2) * 9 if li >= 3 else ry[rows[0]])
                 pygame.draw.circle(surf, col, tag.center, 17)
@@ -389,7 +401,6 @@ class SlotsScene(ui.Scene):
 
     def _reel_shade(self):
         if not hasattr(self, "_shade"):
-            from .. import gfx
             sh = gfx.grad((REEL_W, WINDOW_H), [(0, (0, 0, 0, 200)), (0.2, (0, 0, 0, 60)),
                                                (0.45, (0, 0, 0, 0)), (0.55, (0, 0, 0, 0)),
                                                (0.8, (0, 0, 0, 60)), (1, (0, 0, 0, 200))])
@@ -401,7 +412,6 @@ class SlotsScene(ui.Scene):
         return self._shade
 
     def _draw_lever(self, surf):
-        from .. import gfx
         lr = self._lever_rect()
         base = pygame.Rect(lr.x, lr.y + 300, 64, 150)
         gfx.draw_shadow(surf, base, 14, 12, 140, (6, 8))
