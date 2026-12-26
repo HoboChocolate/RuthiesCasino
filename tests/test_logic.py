@@ -282,5 +282,70 @@ class CashoutTicket(unittest.TestCase):
         self.assertEqual(len(runs) % 2, 1)      # starts and ends with a bar
 
 
+class SoundMenu(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        os.environ["SDL_VIDEODRIVER"] = os.environ["SDL_AUDIODRIVER"] = "dummy"
+        from casino import app, bank
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        path = os.path.join(self.dir.name, "bank.json")
+        make = lambda: bank.Bank(path)  # noqa: E731
+        app.Bank, old = make, app.Bank
+        self.addCleanup(setattr, app, "Bank", old)
+        self.make = make
+        self.app = app.App()
+        self.app.open_sound_menu()
+        self.menu = self.app.modal
+
+    def send(self, kind, pos):
+        import pygame
+        extra = {"rel": (0, 0), "buttons": (1, 0, 0)} if kind == pygame.MOUSEMOTION \
+            else {"button": 1}
+        self.menu.handle(pygame.event.Event(kind, pos=pos, **extra), self.app.sounds)
+
+    def test_drag_sets_and_saves_each_volume(self):
+        import pygame
+        game, amb, music = self.menu.sliders
+        t = music.track
+        self.send(pygame.MOUSEBUTTONDOWN, (t.centerx, t.centery))
+        self.send(pygame.MOUSEMOTION, (t.x + t.w // 5, amb.track.centery))   # strays off
+        self.send(pygame.MOUSEBUTTONUP, (t.x + t.w // 5, amb.track.centery))
+        self.assertEqual(self.app.sounds.volumes, {"game": 100, "ambience": 50, "music": 20})
+        for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+            self.send(kind, game.b_less.rect.center)
+        self.assertEqual(self.make().volumes(), {"game": 90, "ambience": 50, "music": 20})
+
+    def test_zero_stops_a_loop_and_moving_a_slider_turns_sound_on(self):
+        s, app = self.app.sounds, self.app
+        app.background_sound()
+        self.assertEqual(s._looping, {"ambience", "music"})
+        self.menu._change("music", 0)
+        app.background_sound()
+        self.assertEqual(s._looping, {"ambience"})
+        self.menu._toggle_all()
+        app.background_sound()
+        self.assertEqual((s._looping, self.make().prefs["sound"]), (set(), False))
+        self.menu._change("music", 30)
+        app.background_sound()
+        self.assertTrue(s.enabled)
+        self.assertEqual(s._looping, {"ambience", "music"})
+        app.modal = None
+        app.scene_name = "keno"
+        app.background_sound()
+        self.assertEqual(s._looping, {"music"})         # ambience is for the lobby
+
+    def test_volumes_are_per_player_and_survive_bad_saves(self):
+        b = self.app.bank
+        b.set_pref("volumes", {"game": 40, "ambience": "loud", "music": 900})
+        self.assertEqual(b.volumes(), {"game": 40, "ambience": 50, "music": 100})
+        b.add_player("Bob")
+        self.assertEqual(b.volumes()["game"], 40)       # starts like whoever was playing
+        b.set_pref("volumes", {"game": 10})
+        b.switch(0)
+        self.app.player_changed()
+        self.assertEqual(self.app.sounds.volumes["game"], 40)
+
+
 if __name__ == "__main__":
     unittest.main()
