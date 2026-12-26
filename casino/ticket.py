@@ -140,11 +140,21 @@ class Ticket:
         # a pre-printed band along the top and bottom
         band = 34 * SS
         f = ui.font(17 * SS, "condensed")
-        words = f.render("RUTHIE'S CASINO   \u2666   GOOD LUCK   \u2666   ", True, (255, 236, 190))
+        cream = (255, 236, 190)
+        words = pygame.Surface((800 * SS, band), pygame.SRCALPHA)
+        end = 0
+        for msg in ("RUTHIE'S CASINO", "GOOD LUCK"):
+            img = f.render(msg, True, cream)
+            words.blit(img, img.get_rect(midleft=(end, band // 2)))
+            # the diamonds are drawn, because not every font has them (the web one doesn't)
+            x, y, r = end + img.get_width() + 24 * SS, band // 2, 6 * SS
+            pygame.draw.polygon(words, cream, [(x, y - r), (x + r, y), (x, y + r), (x - r, y)])
+            end = x + 24 * SS
+        words = words.subsurface((0, 0, end, band))
         for y in (0, h - band):
             s.blit(gfx.grad((w, band), [(0, (172, 34, 62)), (1, (132, 18, 44))]), (0, y))
-            for x in range(-40 * SS, w, words.get_width()):
-                s.blit(words, (x, y + (band - words.get_height()) // 2))
+            for x in range(-40 * SS, w, end):
+                s.blit(words, (x, y))
         return s
 
     def _tear(self, s):
