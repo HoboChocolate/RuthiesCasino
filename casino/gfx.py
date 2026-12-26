@@ -179,6 +179,71 @@ def glossy_button(size, color, radius=None, pressed=False, dim=False):
     return s
 
 
+def fancy_button(size, color, radius=None, pressed=False, dim=False):
+    """A jewel-like button: a polished gold frame round a domed, glassy face."""
+    w, h = int(size[0]), int(size[1])
+    radius = h // 2 if radius is None else radius
+    if dim:
+        g = sum(color) / 3 * 0.45 + 48
+        color = (int(g), int(g), int(g + 8))
+        metal = [(0, (190, 190, 200)), (0.5, (120, 120, 130)), (1, (70, 70, 80))]
+    else:
+        metal = [(0, (255, 244, 190)), (0.22, (240, 196, 84)), (0.5, (168, 112, 24)),
+                 (0.68, (250, 214, 110)), (1, (118, 72, 12))]
+    if pressed:
+        metal = [(1 - p, c) for p, c in metal]
+    f = max(4, min(6, h // 16))                 # width of the gold frame
+    s = round_grad((w, h), [(0, (70, 40, 6)), (1, (30, 16, 2))], radius)
+    s.blit(round_grad((w - 2, h - 2), metal, radius - 1), (1, 1))
+    # a dark groove, then the colored face
+    s.blit(round_grad((w - 2 * f, h - 2 * f), [(0, (12, 6, 10)), (1, (50, 34, 20))],
+                      max(2, radius - f)), (f, f))
+    g = f + 2
+    fw, fh, fr = w - 2 * g, h - 2 * g, max(2, radius - g)
+    hi = tuple(min(255, int(v * 1.15 + 34)) for v in color)
+    lo = tuple(int(v * 0.42) for v in color)
+    low_glow = tuple(min(255, int(v * 0.95 + 12)) for v in color)
+    stops = [(0, hi), (0.46, color), (0.56, tuple(int(v * 0.72) for v in color)),
+             (0.8, tuple(int(v * 0.62) for v in color)), (1, low_glow)]
+    if pressed:
+        stops = [(0, lo), (0.6, tuple(int(v * 0.75) for v in color)), (1, color)]
+    s.blit(round_grad((fw, fh), stops, fr), (g, g))
+    if not pressed:
+        gw, gh = fw - 8, int(fh * 0.44)
+        s.blit(round_grad((gw, gh), [(0, (255, 255, 255, 60 if dim else 135)),
+                                     (1, (255, 255, 255, 14))], min(gh // 2, max(2, fr - 4))),
+               (g + 4, g + 3))
+    # a fine engraved line just inside the edge
+    line = pygame.Surface((w, h), pygame.SRCALPHA)
+    inset = g + 4
+    pygame.draw.rect(line, (*metal[0][1], 60 if dim else 130),
+                     (inset, inset, w - 2 * inset, h - 2 * inset), 1,
+                     border_radius=max(2, radius - inset))
+    s.blit(line, (0, 0))
+    return s
+
+
+_studs = {}
+
+
+def stud(r, dim=False):
+    """A little gold diamond set into the ends of wide buttons."""
+    if (r, dim) not in _studs:
+        d = r * 2 + 2
+        big = pygame.Surface((d * 4, d * 4), pygame.SRCALPHA)
+        c, R = d * 2, r * 4
+        up, right, down, left = (c, c - R), (c + R, c), (c, c + R), (c - R, c)
+        tones = ((255, 250, 215), (222, 170, 60), (140, 88, 18), (250, 212, 110))
+        if dim:
+            tones = ((205, 205, 212), (140, 140, 150), (90, 90, 100), (170, 170, 180))
+        for a, b, col in ((left, up, tones[0]), (up, right, tones[1]), (right, down, tones[2]),
+                          (down, left, tones[3])):
+            pygame.draw.polygon(big, col, [a, b, (c, c)])
+        pygame.draw.polygon(big, (60, 34, 6), [up, right, down, left], 3)
+        _studs[(r, dim)] = pygame.transform.smoothscale(big, (d, d))
+    return _studs[(r, dim)]
+
+
 def wood(size, radius=10, base=(120, 62, 28)):
     import random
     rnd = random.Random(7)

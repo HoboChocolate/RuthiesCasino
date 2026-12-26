@@ -264,5 +264,23 @@ class Players(unittest.TestCase):
         self.assertTrue(b.rename(1, "Robert"))
 
 
+class CashoutTicket(unittest.TestCase):
+    def test_amount_in_words(self):
+        from casino.ticket import in_words
+        for n, words in [(7, "seven"), (40, "forty"), (99, "ninety-nine"), (100, "one hundred"),
+                         (1000, "one thousand"), (12750, "twelve thousand seven hundred fifty"),
+                         (2000001, "two million one")]:
+            self.assertEqual(in_words(n), words)
+
+    def test_barcode_is_real_interleaved_2_of_5(self):
+        from casino.ticket import Ticket, barcode_runs
+        t = Ticket(500, "Ruthie")
+        self.assertEqual(len(t.digits), 18)
+        runs = barcode_runs(t.digits)
+        self.assertEqual(len(runs), 4 + 9 * 10 + 3)
+        self.assertEqual(sum(runs), 171)        # always the same width
+        self.assertEqual(len(runs) % 2, 1)      # starts and ends with a bar
+
+
 if __name__ == "__main__":
     unittest.main()

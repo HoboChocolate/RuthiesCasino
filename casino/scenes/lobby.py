@@ -7,6 +7,7 @@ import pygame
 from .. import art
 from .. import cabinets
 from .. import config as C
+from .. import decor
 from .. import doris
 from .. import gfx
 from .. import people
@@ -23,6 +24,7 @@ DOOR = pygame.Rect(30, 330, 150, 320)     # the Bingo Hall door on the left wall
 DOOR_SIGN = pygame.Rect(12, 236, 186, 80)
 MACH_W, MACH_H, MACH_Y = 290, 545, 410
 MACH_X0, MACH_GAP = 212, 20
+ASHTRAY = (104, 926)                      # where its foot stands, beside the machines
 
 
 def _carpet(w, h):
@@ -57,7 +59,7 @@ def floor_background(with_cage=False):
     for i in range(40):
         pygame.draw.line(sh, (0, 0, 0, 120 - i * 3), (0, i), (C.WIDTH, i))
     surf.blit(sh, (0, WALL_BOTTOM))
-    pygame.draw.rect(surf, (190, 150, 70), (0, WALL_BOTTOM - 6, C.WIDTH, 8))
+    surf.blit(decor.baseboard(C.WIDTH), (0, WALL_BOTTOM - decor.BASEBOARD_H))
     if with_cage:
         _draw_cage(surf, CAGE)
         _draw_door_frame(surf)
@@ -494,6 +496,7 @@ class Lobby(ui.Scene):
             _draw_door_frame(surf)
         draw_door(surf, self.doris.door_open)
         self.doris.draw(surf, t)
+        decor.draw_ashtray(surf, *ASHTRAY)
         for kind, label, color, r in self.spots:
             self._machine(surf, kind, label, color, r, t, self.hover == kind)
         ui.fit_text(surf, "Touch a game to play!", 38, C.WHITE,
