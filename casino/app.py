@@ -21,6 +21,9 @@ from .bank import Bank
 from .sound import Sounds
 
 
+CLIP_MARGIN = 16
+
+
 class StatusBar:
     AREA = pygame.Rect(0, 0, C.WIDTH, C.STATUS_H + 12)      # with the glow under the meter
 
@@ -230,6 +233,10 @@ class App:
         os.environ.setdefault("PYGAME_FORCE_SCALE", "photo")
         flags = pygame.SCALED | pygame.RESIZABLE
         self.screen = pygame.display.set_mode((C.WIDTH, C.HEIGHT), flags)
+        # The original pygame can get rounded frames slightly wrong where a redrawn patch
+        # cuts through them, so there each patch is drawn a little too big on a spare
+        # canvas and only its middle is used. pygame-ce (the web version) gets them right.
+        self.canvas = self.screen if getattr(pygame, "IS_CE", False) else self.screen.copy()
         self._fit_window()
         self.clock = pygame.time.Clock()
         self.sounds = Sounds(self.bank.prefs.get("sound", True), self.bank.volumes())
@@ -423,18 +430,23 @@ class App:
                                getattr(self.modal, "animated", False) and self.time), paint.FULL)
         rects = self.painter.dirty(parts, dt)
         for r in rects:
-            self.screen.set_clip(r)
-            self.draw()
-        self.screen.set_clip(None)
+            if self.canvas is self.screen:
+                self.screen.set_clip(r)
+                self.draw()
+            else:
+                self.canvas.set_clip(r.inflate(2 * CLIP_MARGIN, 2 * CLIP_MARGIN))
+                self.draw()
+                self.screen.blit(self.canvas, r, r)
+        self.canvas.set_clip(None)
         return bool(rects)
 
     def draw(self):
-        self.scene.draw(self.screen)
-        self.status.draw(self.screen)
-        self.screen.blit(*watermark())
+        self.scene.draw(self.canvas)
+        self.status.draw(self.canvas)
+        self.canvas.blit(*watermark())
         if self.modal:
-            self.modal.draw(self.screen, self.mouse)
-        self.toast.draw(self.screen)
+            self.modal.draw(self.canvas, self.mouse)
+        self.toast.draw(self.canvas)
 
     def run(self, max_frames=None, script=None):
         frames = 0
