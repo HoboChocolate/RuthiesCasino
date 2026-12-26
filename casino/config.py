@@ -26,6 +26,10 @@ LUCK = {
 
 DORIS_VOLUME = 0.3         # her voice, 0.0 to 1.0 (kept soft)
 AMBIENCE_VOLUME = 0.22     # the lobby's background casino sound (made by tools/make_ambience.py)
+MUSIC_VOLUME = 0.15        # the background music (made by tools/make_music.py)
+# Where the Sound menu's sliders start (0 to 100). The game sounds are at their full level
+# at 100; ambience and music are at the levels above at 50, with room to go louder.
+VOLUMES = {"game": 100, "ambience": 50, "music": 50}
 
 
 def luck(game, prefs):

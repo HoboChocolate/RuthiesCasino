@@ -1,5 +1,5 @@
 """The universal bank: every player has their own credit balance, shared by every game,
-and their own settings (sound, card style, Lucky Mode and how each game was left), all
+and their own settings (sound levels, card style, Lucky Mode and how each game was left), all
 saved to disk. Only full screen belongs to the computer rather than the player."""
 import json
 import os
@@ -27,7 +27,8 @@ SHARED_PREFS = ("fullscreen",)          # belong to the computer, not a player
 
 
 def _new_prefs():
-    return {"sound": True, "deck_style": 0, "lucky_mode": False, "games": {}}
+    return {"sound": True, "volumes": dict(config.VOLUMES), "deck_style": 0,
+            "lucky_mode": False, "games": {}}
 
 
 def _new_player(name, credits=None, prefs=None):
@@ -71,6 +72,16 @@ class Bank:
         """This player's settings plus the computer's (read only; change with set_pref)."""
         return {**self.player["prefs"], **self.shared}
 
+    def volumes(self):
+        """This player's slider settings, 0 to 100; anything missing or odd gets the default."""
+        saved = self.player["prefs"].get("volumes")
+        saved = saved if isinstance(saved, dict) else {}
+        out = {}
+        for kind, start in config.VOLUMES.items():
+            v = saved.get(kind, start)
+            out[kind] = max(0, min(100, int(v))) if isinstance(v, (int, float)) else start
+        return out
+
     def game_memory(self, game):
         return dict(self.player["prefs"]["games"].get(game, {}))
 
@@ -87,8 +98,9 @@ class Bank:
         name = clean_name(name)
         if not name or len(self.players) >= MAX_PLAYERS or self.find(name) is not None:
             return None
-        # A new player starts with the same sound setting as whoever is playing now.
-        self.players.append(_new_player(name, prefs={"sound": self.prefs.get("sound", True)}))
+        # A new player starts with the same sound settings as whoever is playing now.
+        prefs = {"sound": self.prefs.get("sound", True), "volumes": self.volumes()}
+        self.players.append(_new_player(name, prefs=prefs))
         self.switch(len(self.players) - 1)
         return self.current
 
