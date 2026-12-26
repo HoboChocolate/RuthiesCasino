@@ -22,11 +22,16 @@ and only used for the sound effects.
   and stops at the cage to do business. Touch her and she'll say something (softly, and
   never when the sound is off). Her voice clips live in `assets/sounds`, and
   `DORIS_VOLUME` in `casino/config.py` sets how loud she is.
-  The lobby has a soft background of casino chimes and coins (silent with SOUND off);
-  `AMBIENCE_VOLUME` sets its level and `tools/make_ambience.py` remakes it.
+  The lobby has a soft background of casino chimes and coins, made by
+  `tools/make_ambience.py`.
 * **Top bar (on every screen)** – who's playing and their credits, plus LUCKY MODE,
   LOBBY, CASHIER, SOUND and EXIT buttons.
-* **Players** – everyone gets their own credits and their own settings: sound, card
+* **Sound menu** – the SOUND button opens three big sliders: game sounds (Doris too),
+  casino ambience and music, plus one button that turns everything off or on. Each player's
+  levels are remembered. The music plays in every room and is made by
+  `tools/make_music.py`. The starting levels are `VOLUMES`, `AMBIENCE_VOLUME` and
+  `MUSIC_VOLUME` in `casino/config.py`.
+* **Players** – everyone gets their own credits and their own settings: sound levels, card
   style, Lucky Mode, and each game just as they left it (poker game and coin size, keno
   numbers, slot machine, bingo cards and bet), remembered when the casino is closed and
   opened again. Only full screen belongs to the computer. Touch the name and credits box

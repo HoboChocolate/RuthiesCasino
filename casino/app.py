@@ -34,7 +34,7 @@ class StatusBar:
                                  color=(150, 40, 160), size=30)
         self.b_cash = ui.Button((1144, y, 176, h), "CASHIER", lambda: app.go("cashier"),
                                 color=(25, 140, 70), size=30)
-        self.b_sound = ui.Button((1332, y, 120, h), "SOUND", self.toggle_sound,
+        self.b_sound = ui.Button((1332, y, 120, h), "SOUND", app.open_sound_menu,
                                  color=(60, 90, 160), size=26, sub="ON")
         self.b_exit = ui.Button((1464, y, 124, h), "EXIT", app.ask_quit,
                                 color=(190, 40, 50), size=32)
@@ -43,13 +43,6 @@ class StatusBar:
         # The player's name and credits share one box; touching it switches player.
         self.meter = pygame.Rect(290, 8, 485, C.STATUS_H - 16)
         self._meter_down = False
-
-    def toggle_sound(self):
-        s = self.app.sounds
-        s.enabled = not s.enabled
-        if not s.enabled:
-            s.stop_voices()
-        self.app.bank.set_pref("sound", s.enabled)
 
     def handle(self, ev):
         for b in self.buttons:
@@ -239,7 +232,7 @@ class App:
         self.screen = pygame.display.set_mode((C.WIDTH, C.HEIGHT), flags)
         self._fit_window()
         self.clock = pygame.time.Clock()
-        self.sounds = Sounds(self.bank.prefs.get("sound", True))
+        self.sounds = Sounds(self.bank.prefs.get("sound", True), self.bank.volumes())
         self.mouse = (0, 0)
         self.time = 0.0
         self.toast = ui.Toast()
@@ -353,6 +346,16 @@ class App:
         from .players import PlayerPicker
         self.modal = PlayerPicker(self)
 
+    def open_sound_menu(self):
+        from .sound_menu import SoundMenu
+        self.modal = SoundMenu(self)
+
+    def background_sound(self):
+        """Music everywhere; the casino floor's ambience in the lobby, and while the Sound
+        menu is open so its slider can be heard from any room."""
+        self.sounds.background(self.scene_name == "lobby"
+                               or getattr(self.modal, "plays_ambience", False))
+
     def remember(self):
         """Note how every game was left (bets, picks, machine...) for this player."""
         for name, scene in self.scenes.items():
@@ -361,9 +364,10 @@ class App:
         self.bank.save()
 
     def player_changed(self, announce=True):
-        """Bring in the new player's own credits, sound setting and games, as they left them."""
+        """Bring in the new player's own credits, sound settings and games, as they left them."""
         self.status.shown = float(self.bank.credits)
         self.sounds.enabled = bool(self.bank.prefs.get("sound", True))
+        self.sounds.set_volumes(self.bank.volumes())
         if not self.sounds.enabled:
             self.sounds.stop_voices()
         for name, scene in self.scenes.items():
@@ -387,7 +391,7 @@ class App:
                                 detail="Your credits are saved. See you next time!")
 
     def quit(self):
-        self.sounds.lobby_ambience(False)
+        self.sounds.stop_background()
         self.remember()
         self.running = False
 
@@ -451,7 +455,7 @@ class App:
                 script(self, frames)
             self.scene.update(dt)
             self.status.update(dt)
-            self.sounds.lobby_ambience(self.scene_name == "lobby")
+            self.background_sound()
             self.toast.update(dt)
             if self.paint(dt):
                 pygame.display.flip()

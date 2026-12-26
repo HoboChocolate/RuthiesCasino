@@ -50,22 +50,26 @@ VOICE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 
 
 class Sounds:
-    def __init__(self, enabled=True):
+    def __init__(self, enabled=True, volumes=None):
+        from . import config
         self.enabled = enabled
+        self.volumes = {**config.VOLUMES, **(volumes or {})}    # the sliders, 0 to 100
         self.sounds = {}
         self.voices = []
         self.voice_channel = None
         self._last_voice = None
         self.ambience = None          # the lobby's soft background loop
         self.ambience_channel = None
-        self._ambience_on = False
+        self.music = None             # the tune that plays in every room
+        self.music_channel = None
+        self._looping = set()         # the background loops playing now
         try:
             if not pygame.mixer.get_init():
                 pygame.mixer.init(RATE, -16, 2, 512)
         except pygame.error:
             return
         self._load_voices()
-        self._load_ambience()
+        self._load_background()
         if np is None:
             return
         C5, E5, G5, C6, E6, G6 = 523, 659, 784, 1047, 1319, 1568
@@ -98,43 +102,88 @@ class Sounds:
                 pass
 
     def _load_voices(self):
-        from . import config
         for path in sorted(glob.glob(os.path.join(VOICE_DIR, "doris_*.wav"))):
             try:
                 snd = pygame.mixer.Sound(path)
             except pygame.error:
                 continue
-            snd.set_volume(config.DORIS_VOLUME)
             self.voices.append(snd)
+        self._set_voice_levels()
 
-    def _load_ambience(self):
-        from . import config
-        path = os.path.join(VOICE_DIR, "ambience_lobby.ogg")
+    def _load_background(self):
+        """The two loops that play under the games, each on a channel of its own."""
+        pygame.mixer.set_reserved(2)
+        self.ambience, self.ambience_channel = self._load_loop("ambience_lobby.ogg", 0)
+        self.music, self.music_channel = self._load_loop("music.ogg", 1)
+        self._set_loop_levels()
+
+    @staticmethod
+    def _load_loop(name, channel):
         try:
-            self.ambience = pygame.mixer.Sound(path)
-            self.ambience.set_volume(config.AMBIENCE_VOLUME)
-            pygame.mixer.set_reserved(1)          # its own channel, never borrowed
-            self.ambience_channel = pygame.mixer.Channel(0)
-        except (pygame.error, FileNotFoundError, OSError):
-            self.ambience = None
+            return (pygame.mixer.Sound(os.path.join(VOICE_DIR, name)),
+                    pygame.mixer.Channel(channel))
+        except (pygame.error, OSError):
+            return None, None
 
-    def lobby_ambience(self, want):
-        """Keep the background loop playing (softly) only while it's wanted and sound is on.
-        Safe to call every frame."""
-        want = bool(want and self.enabled and self.ambience is not None)
-        if want == self._ambience_on:
-            return
-        self._ambience_on = want
-        if self.ambience_channel is None:
+    def level(self, kind):
+        """How loud a slider makes its sounds, 0.0 to 1.0. Squared, because ears hear
+        loudness that way: halfway along the slider sounds about half as loud."""
+        from . import config
+        v = self.volumes[kind]
+        if kind == "ambience":
+            return min(1.0, config.AMBIENCE_VOLUME * (v / 50) ** 2)
+        if kind == "music":
+            return min(1.0, config.MUSIC_VOLUME * (v / 50) ** 2)
+        return (v / 100) ** 2
+
+    def set_volume(self, kind, value):
+        """Move a slider (0 to 100). Whatever is playing changes straight away."""
+        self.volumes[kind] = max(0, min(100, int(value)))
+        if kind == "game":
+            self._set_voice_levels()
+        else:
+            self._set_loop_levels()
+
+    def set_volumes(self, volumes):
+        for kind, value in volumes.items():
+            self.set_volume(kind, value)
+
+    def _set_voice_levels(self):
+        from . import config
+        for v in self.voices:
+            v.set_volume(config.DORIS_VOLUME * self.level("game"))
+
+    def _set_loop_levels(self):
+        for kind, snd in (("ambience", self.ambience), ("music", self.music)):
+            if snd is not None:
+                snd.set_volume(self.level(kind))
+
+    def background(self, ambience):
+        """Keep the music going, and the casino floor's ambience where it's wanted.
+        Safe to call every frame. A slider at zero stops its loop altogether."""
+        self._loop("ambience", self.ambience, self.ambience_channel, ambience)
+        self._loop("music", self.music, self.music_channel, True)
+
+    def _loop(self, kind, snd, channel, want):
+        want = bool(want and self.enabled and snd is not None and self.volumes[kind] > 0)
+        if want == (kind in self._looping):
             return
         if want:
-            self.ambience_channel.play(self.ambience, loops=-1, fade_ms=1500)
+            self._looping.add(kind)
+            channel.play(snd, loops=-1, fade_ms=1500)
         else:
-            self.ambience_channel.fadeout(600)
+            self._looping.discard(kind)
+            channel.fadeout(600)
+
+    def stop_background(self):
+        for kind, channel in (("ambience", self.ambience_channel), ("music", self.music_channel)):
+            if kind in self._looping:
+                self._looping.discard(kind)
+                channel.fadeout(600)
 
     def doris_says(self):
         """A random line from Doris; never while the sound is off or she's still talking."""
-        if not self.enabled or not self.voices:
+        if not self.enabled or not self.voices or self.volumes["game"] == 0:
             return False
         if self.voice_channel is not None and self.voice_channel.get_busy():
             return False
@@ -149,5 +198,7 @@ class Sounds:
             v.stop()
 
     def play(self, name):
-        if self.enabled and name in self.sounds:
-            self.sounds[name].play()
+        if self.enabled and self.volumes["game"] > 0 and name in self.sounds:
+            snd = self.sounds[name]
+            snd.set_volume(self.level("game"))
+            snd.play()
