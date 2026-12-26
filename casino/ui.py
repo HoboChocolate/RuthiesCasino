@@ -4,6 +4,8 @@ import os
 import pygame
 
 from . import config as C
+from . import gfx
+from . import paint
 
 _FONT_DIRS = ["/usr/share/fonts/truetype/dejavu", "/usr/share/fonts/dejavu",
               "/usr/share/fonts/TTF"]
@@ -38,6 +40,37 @@ def font(size, kind="bold"):
     return _fonts[key]
 
 
+_words = {}
+
+
+def words(msg, size, color, kind="bold", ghost=False):
+    """Text drawn once and remembered. ghost = the see-through black copy for shadows."""
+    key = (msg, size, color, kind, ghost)
+    if key not in _words:
+        if len(_words) > 1200:
+            _words.clear()
+        img = font(size, kind).render(msg, True, color)
+        if ghost:
+            img.set_alpha(110)
+        _words[key] = img
+    return _words[key]
+
+
+_fits = {}
+
+
+def fit_size(msg, size, width, kind="bold"):
+    """The biggest size, up to `size`, at which msg is no wider than width."""
+    key = (msg, size, width, kind)
+    if key not in _fits:
+        if len(_fits) > 1200:
+            _fits.clear()
+        while size > 12 and font(size, kind).size(msg)[0] > width:
+            size -= 2
+        _fits[key] = size
+    return _fits[key]
+
+
 def lighten(color, amt=40):
     return tuple(min(255, c + amt) for c in color[:3])
 
@@ -48,8 +81,8 @@ def darken(color, amt=40):
 
 def text(surf, msg, size, color, center=None, kind="bold", topleft=None, midleft=None,
          midright=None, shadow=True, outline=0, outline_color=(0, 0, 0)):
-    f = font(size, kind)
-    img = f.render(str(msg), True, color)
+    msg, color = str(msg), tuple(color)
+    img = words(msg, size, color, kind)
     rect = img.get_rect()
     if center:
         rect.center = center
@@ -60,24 +93,20 @@ def text(surf, msg, size, color, center=None, kind="bold", topleft=None, midleft
     elif midright:
         rect.midright = midright
     if outline:
-        o = f.render(str(msg), True, outline_color)
+        o = words(msg, size, tuple(outline_color), kind)
         for dx in range(-outline, outline + 1, max(1, outline)):
             for dy in range(-outline, outline + 1, max(1, outline)):
                 if dx or dy:
                     surf.blit(o, rect.move(dx, dy))
     elif shadow:
-        sh = f.render(str(msg), True, (0, 0, 0))
-        sh.set_alpha(110)
-        surf.blit(sh, rect.move(2, 3))
+        surf.blit(words(msg, size, (0, 0, 0), kind, ghost=True), rect.move(2, 3))
     surf.blit(img, rect)
     return rect
 
 
 def fit_text(surf, msg, max_size, color, rect, kind="bold", **kw):
     """Draw text as large as fits inside rect (single line)."""
-    size = max_size
-    while size > 12 and font(size, kind).size(str(msg))[0] > rect.width - 10:
-        size -= 2
+    size = fit_size(str(msg), max_size, rect.width - 10, kind)
     return text(surf, msg, size, color, center=rect.center, kind=kind, **kw)
 
 
@@ -122,23 +151,43 @@ def rounded_gradient(size, top, bottom, radius):
     return out
 
 
+def _panel_face(size, color, radius):
+    s = pygame.Surface(size, pygame.SRCALPHA)
+    pygame.draw.rect(s, color, s.get_rect(), border_radius=radius)
+    return s
+
+
 def panel(surf, rect, color=(25, 20, 60), border=C.GOLD, radius=18, alpha=225, width=4):
     rect = pygame.Rect(rect)
-    s = pygame.Surface(rect.size, pygame.SRCALPHA)
-    pygame.draw.rect(s, (*color, alpha), s.get_rect(), border_radius=radius)
-    surf.blit(s, rect)
+    surf.blit(gfx.kept(_panel_face, rect.size, (*color, alpha), radius), rect)
     if border:
         pygame.draw.rect(surf, border, rect, width, border_radius=radius)
 
 
+def shade(surf, alpha):
+    """Dim the whole screen behind a box or ticket."""
+    surf.blit(gfx.kept(_shade, alpha), (0, 0))
+
+
+def _shade(alpha):
+    s = pygame.Surface((C.WIDTH, C.HEIGHT), pygame.SRCALPHA)
+    s.fill((0, 0, 0, alpha))
+    return s
+
+
 def glow(surf, rect, color, spread=18, radius=24, strength=120):
     rect = pygame.Rect(rect)
-    g = pygame.Surface((rect.w + spread * 2, rect.h + spread * 2), pygame.SRCALPHA)
+    g = gfx.kept(_glow, rect.size, tuple(color), spread, radius, strength)
+    surf.blit(g, (rect.x - spread, rect.y - spread))
+
+
+def _glow(size, color, spread, radius, strength):
+    g = pygame.Surface((size[0] + spread * 2, size[1] + spread * 2), pygame.SRCALPHA)
     for i in range(spread, 0, -3):
         a = int(strength * (1 - i / spread) ** 1.5)
         pygame.draw.rect(g, (*color, a), g.get_rect().inflate(-i * 2 + 6, -i * 2 + 6),
                          border_radius=radius + i)
-    surf.blit(g, (rect.x - spread, rect.y - spread))
+    return g
 
 
 def bulbs(surf, rect, t, color_on=(255, 240, 150), color_off=(150, 110, 40), spacing=28,
@@ -190,7 +239,6 @@ class Button:
     def _face(self, state):
         key = (state, self.color, self.rect.size)
         if key not in self._cache:
-            from . import gfx
             base = self.color
             if state == "hover":
                 base = lighten(base, 25)
@@ -206,14 +254,12 @@ class Button:
     def _shadow(self):
         key = ("shadow", self.rect.size)
         if key not in self._cache:
-            from . import gfx
             self._cache[key] = gfx.soft_shadow(self.rect.size, self._radius(), 10, 120)
         return self._cache[key]
 
     def _glow(self):
         key = ("glow", self.rect.size)
         if key not in self._cache:
-            from . import gfx
             sh, off = gfx.soft_shadow(self.rect.inflate(10, 10).size, self._radius() + 5, 18, 200)
             sh = sh.copy()
             sh.fill((255, 235, 120, 0), special_flags=pygame.BLEND_RGBA_ADD)
@@ -221,7 +267,7 @@ class Button:
         return self._cache[key]
 
     def draw(self, surf, mouse=None):
-        if not self.visible:
+        if not self.visible or not surf.get_clip().colliderect(self.rect.inflate(60, 60)):
             return
         hover = self.enabled and mouse is not None and self.rect.collidepoint(mouse)
         state = "off" if not self.enabled else ("down" if self._pressed and hover else
@@ -249,7 +295,6 @@ class Button:
 
     def _studs(self, surf, r, words):
         """Gold diamonds at the ends of a wide button, where the words leave room."""
-        from . import gfx
         size = max(7, r.h // 11)
         inset = 22 + size
         if r.w < 280 or words.left - r.left < inset + size + 12:
@@ -299,6 +344,24 @@ class Scene:
     def draw(self, surf):
         pass
 
+    unseen = ()         # things the scene remembers that don't show in its picture
+
+    def moment(self):
+        """Anything the picture shows that depends on the clock or the mouse (not buttons)."""
+        return None
+
+    def picture_key(self):
+        """Changes whenever the room's picture does."""
+        bank = self.app.bank
+        return (self.app.scene_name, self.moment(), paint.state_key(self, self.unseen),
+                [paint.button_key(b, self.app.mouse) for b in self.buttons],
+                bank.credits, bank.name, repr(bank.stats), self.app.lucky,
+                bank.prefs.get("deck_style", 0))
+
+    def parts(self):
+        """The room's picture as {name: (key, rect)}; see paint.py."""
+        return {"room": (self.picture_key(), paint.FULL)}
+
     glass_rects = ()
 
     def draw_buttons(self, surf):
@@ -329,13 +392,15 @@ class Toast:
     def update(self, dt):
         self.time = max(0, self.time - dt)
 
+    def rect(self, center=(C.WIDTH // 2, C.HEIGHT // 2)):
+        r = pygame.Rect(0, 0, font(54).size(self.msg)[0] + 80, 110)
+        r.center = center
+        return r
+
     def draw(self, surf, center=(C.WIDTH // 2, C.HEIGHT // 2)):
         if self.time <= 0:
             return
-        f = font(54)
-        w = f.size(self.msg)[0] + 80
-        r = pygame.Rect(0, 0, w, 110)
-        r.center = center
+        r = self.rect(center)
         panel(surf, r, color=(20, 10, 50), alpha=235, border=self.color, width=5)
         text(surf, self.msg, 54, self.color, center=r.center)
 
@@ -387,9 +452,7 @@ class Confirm:
         return True  # nothing behind the box can be touched
 
     def draw(self, surf, mouse):
-        shade = pygame.Surface((C.WIDTH, C.HEIGHT), pygame.SRCALPHA)
-        shade.fill((0, 0, 0, 150))
-        surf.blit(shade, (0, 0))
+        shade(surf, 150)
         panel(surf, self.box, color=(40, 15, 60), border=C.GOLD, radius=28, alpha=250, width=5)
         text(surf, self.question, 52, C.WHITE, center=(self.box.centerx, self.box.y + 80))
         if self.detail:

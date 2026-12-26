@@ -209,6 +209,11 @@ _BTN_COLORS = [(250, 200, 40), (230, 60, 60), (40, 190, 90), (50, 130, 240)]
 
 def draw_overlay(surf, cab, origin, t, lit_index=None):
     """Glass on the screen and the deck buttons. Call after the screen content is drawn."""
+    draw_glass(surf, cab, origin)
+    draw_deck(surf, cab, origin, lit_index)
+
+
+def draw_glass(surf, cab, origin):
     ox, oy = origin
     scr = cab["screen"].move(ox, oy)
     key = ("glass", scr.size, cab.get("curved", False))
@@ -225,6 +230,14 @@ def draw_overlay(surf, cab, origin, t, lit_index=None):
         g.blit(gfx.diagonal_sheen(scr.size, 10, 34), (0, 0))
         _cache[key] = gfx.mask_round(g, 10)
     surf.blit(_cache[key], scr)
+
+
+def _light(color, size):
+    return pygame.transform.smoothscale(gfx.glow_spot(40, color, 150), size)
+
+
+def draw_deck(surf, cab, origin, lit_index=None):
+    ox, oy = origin
     deck = cab["deck"].move(ox, oy)
     style = cab["buttons"]
     n = 4
@@ -252,8 +265,7 @@ def draw_overlay(surf, cab, origin, t, lit_index=None):
                 c = tuple(min(255, v + 60) for v in col) if lit else col
                 _cache[k] = gfx.glossy_button(b.size, c, radius=10 if style == "candy" else None)
         if lit:
-            surf.blit(pygame.transform.smoothscale(gfx.glow_spot(40, col, 150),
-                                                   (b.w + 30, b.h + 30)), b.move(-15, -15))
+            surf.blit(gfx.kept(_light, col, (b.w + 30, b.h + 30)), b.move(-15, -15))
         surf.blit(_cache[k], b)
 
 
@@ -264,12 +276,12 @@ def draw_handle(surf, cab, origin, t, pull=0.0):
     kx = ox + w - 2
     y0 = oy + cab["screen"].y + 20
     pygame.draw.rect(surf, (60, 60, 66), (kx, y0 + 30, 22, 70), border_radius=8)
-    surf.blit(gfx.chrome((22, 70), 8, horizontal=True), (kx, y0 + 30))
+    surf.blit(gfx.kept(gfx.chrome, (22, 70), 8, horizontal=True), (kx, y0 + 30))
     top = y0 - 40 + int(170 * pull)
     rod_x = kx + 18
-    rod = gfx.chrome((10, abs(y0 + 66 - top) + 1), 5, horizontal=True)
+    rod = gfx.kept(gfx.chrome, (10, abs(y0 + 66 - top) + 1), 5, horizontal=True)
     surf.blit(rod, (rod_x - 5, min(top, y0 + 66)))
-    ball = gfx.glossy_button((44, 44), (210, 25, 35), radius=22)
+    ball = gfx.kept(gfx.glossy_button, (44, 44), (210, 25, 35), radius=22)
     surf.blit(ball, (rod_x - 22, top - 22))
 
 

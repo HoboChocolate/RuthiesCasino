@@ -10,6 +10,7 @@ from .. import config as C
 from .. import decor
 from .. import doris
 from .. import gfx
+from .. import paint
 from .. import people
 from .. import ui
 
@@ -20,6 +21,8 @@ BOSS_SCALE = 0.72                         # Louie, a bit smaller than life
 BOSS_W, BOSS_H = int(300 * BOSS_SCALE), int(250 * BOSS_SCALE)
 BOSS_ORIGIN = (CAGE.centerx - BOSS_W // 2, CAGE.y + 17 + 250 - BOSS_H)
 FAN_CENTER = (CAGE.centerx, CAGE.y + 56)
+FAN_AREA = pygame.Rect(CAGE.centerx - 84, CAGE.y + 26, 215, 160)   # and Louie's cigar smoke
+CASHIER_SIGN = pygame.Rect(CAGE.x + 20, CAGE.y - 100, CAGE.w - 40, 84)
 DOOR = pygame.Rect(30, 330, 150, 320)     # the Bingo Hall door on the left wall
 DOOR_SIGN = pygame.Rect(12, 236, 186, 80)
 MACH_W, MACH_H, MACH_Y = 290, 545, 410
@@ -91,12 +94,13 @@ _cage_front = None
 
 
 def cage_front():
-    """Bars, counter and trim: drawn over Louie, his smoke and the fan."""
+    """(picture, position) of the bars, counter and trim, drawn over Louie, his smoke and the fan."""
     global _cage_front
     if _cage_front is None:
         surf = pygame.Surface((C.WIDTH, C.HEIGHT), pygame.SRCALPHA)
         _draw_cage_front(surf, CAGE)
-        _cage_front = surf
+        r = surf.get_bounding_rect()
+        _cage_front = (surf.subsurface(r).copy(), r.topleft)
     return _cage_front
 
 
@@ -348,6 +352,36 @@ class DorisWalker:
         moving = self.plan and self.plan[0][0] == "walk"
         return int(self.dist / self.STEP) if moving else 0
 
+    def _puffs(self):
+        """(radius, alpha, top left corner) of each puff of smoke behind her."""
+        out = []
+        for x, y, age in self.smoke:
+            k = min(1.0, age / 4.0)
+            r = int(4 + k * 16)
+            out.append((r, int(150 * (1 - k) ** 0.8), (int(x) - r, int(y) - r)))
+        return out
+
+    def parts(self, t):
+        """Doris and her smoke for the painter: {name: (key, rect)}."""
+        parts = {}
+        puffs = self._puffs()
+        if puffs:
+            parts["puffs"] = (puffs, pygame.Rect(puffs[0][2], (0, 0)).unionall(
+                [pygame.Rect(at, (r * 2 + 2, r * 2 + 2)) for r, _, at in puffs]))
+        if self.state != "away" and not self.gone_in:
+            at_window = self.at_cashier and self.plan[0][0] == "cashier"
+            key = (int(self.x), self._frame_index(t), self._facing(), self.drink, at_window)
+            parts["doris"] = (key, doris.area(self.look, int(self.x), WALL_BOTTOM + 8, self.HEIGHT,
+                                              self._frame_index(t), self._facing(), self.drink))
+            if at_window:
+                parts["bubble"] = (key, self._bubble().inflate(10, 10))
+        return parts
+
+    def _bubble(self):
+        b = pygame.Rect(0, 0, 86, 64)
+        b.midbottom = (int(self.x) - 110, WALL_BOTTOM - self.HEIGHT + 40)
+        return b
+
     def hit(self, pos, t):
         """True if pos touches Doris herself (not the empty space around her)."""
         if self.state == "away" or self.gone_in:
@@ -356,13 +390,8 @@ class DorisWalker:
                          self._frame_index(t), self._facing(), self.drink, pos)
 
     def draw(self, surf, t):
-        for x, y, age in self.smoke:
-            k = min(1.0, age / 4.0)
-            r = int(4 + k * 16)
-            a = int(150 * (1 - k) ** 0.8)
-            p = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
-            pygame.draw.circle(p, (225, 225, 232, a), (r + 1, r + 1), r)
-            surf.blit(p, (int(x) - r, int(y) - r))
+        for r, a, at in self._puffs():
+            surf.blit(gfx.kept(gfx.puff, r, (225, 225, 232), a), at)
         if self.state == "away" or self.gone_in:
             return
         facing = self._facing()
@@ -370,8 +399,7 @@ class DorisWalker:
         doris.draw(surf, self.look, int(self.x), WALL_BOTTOM + 8, self.HEIGHT, i, facing,
                    drink=self.drink)
         if self.at_cashier and self.plan[0][0] == "cashier":
-            b = pygame.Rect(0, 0, 86, 64)
-            b.midbottom = (int(self.x) - 110, WALL_BOTTOM - self.HEIGHT + 40)
+            b = self._bubble()
             ui.panel(surf, b, color=(255, 255, 255), border=(60, 60, 60), radius=24, alpha=240,
                      width=3)
             ui.text(surf, "$", 46, (30, 140, 60), center=b.center, shadow=False)
@@ -398,6 +426,7 @@ class Lobby(ui.Scene):
         self.hover = None
         self.press = None
         self.cabs = {}
+        self.screens = {}         # finished pictures of the little game screens
         self.doris = DorisWalker(C.DORIS_LOOK)
         self.louie_dx = 0.0       # where Louie's eyes point when he looks at Doris
         louie_eyes(people.READING)
@@ -465,14 +494,63 @@ class Lobby(ui.Scene):
             return people.at_doris(round(self.louie_dx))
         return people.READING
 
+    def _sparkle(self, i):
+        """How big sparkle i is right now (0 = not showing)."""
+        a = (math.sin(self.app.time + self.sparkles[i][2]) + 1) / 2
+        return int(2 + 3 * (a - 0.6) / 0.4) if a > 0.6 else 0
+
+    def _tick(self):
+        """The clock for the fan and the cigar smoke, which move FLOOR_FPS times a second."""
+        return int(self.app.time * C.FLOOR_FPS + 1e-6)
+
+    def parts(self):
+        t = self.app.time
+        self.hover = self._spot_at(self.app.mouse)
+        parts = {
+            "room": ((self.app.scene_name, self.hover, self.app.bank.prefs.get("deck_style", 0),
+                      [paint.button_key(b, self.app.mouse) for b in self.buttons]), paint.FULL),
+            "eyes": (self._louie_look(), pygame.Rect(louie_eyes(people.READING)[1],
+                                                     louie_eyes(people.READING)[0].get_size())),
+            "bulbs": (int(t * 3) % 3, CASHIER_SIGN.inflate(12, 12)),
+            "fan": (self._tick(), FAN_AREA),
+            "door": (self.doris.door_open, DOOR),
+        }
+        for i, (x, y, _) in enumerate(self.sparkles):
+            parts[i] = (self._sparkle(i), pygame.Rect(x - 6, y - 6, 13, 13))
+        for kind, label, color, r in self.spots:
+            cab = self._cab(kind, label, color)
+            parts[kind] = (self._blink(kind, t), cab["screen"].move(r.topleft))
+            parts[kind, "deck"] = (self._lit(r, t), cab["deck"].move(r.topleft).inflate(20, 20))
+            if cab.get("handle"):
+                parts[kind, "handle"] = (int(170 * self._pull(t)),
+                                         pygame.Rect(r.right - 10, r.y + 20, 60, 270))
+        parts.update(self.doris.parts(t))
+        return parts
+
+    @staticmethod
+    def _blink(kind, t):
+        """Which of its pictures a machine's little screen is showing."""
+        if kind == "poker":
+            return int(t) % 2
+        if kind == "keno":
+            return int(t * 1.25) % 2
+        return int(t / 2) % 4 == 3
+
+    @staticmethod
+    def _lit(r, t):
+        return int(t * 1.5 + r.x) % 4
+
+    @staticmethod
+    def _pull(t):
+        return max(0.0, math.sin(t * 0.65)) ** 12
+
     def draw(self, surf):
         t = self.app.time
         surf.blit(self.bg, (0, 0))
-        for x, y, ph in self.sparkles:
-            a = (math.sin(t + ph) + 1) / 2
-            if a > 0.6:
-                r = int(2 + 3 * (a - 0.6) / 0.4)
-                pygame.draw.circle(surf, (255, 250, 210), (x, y), r)
+        for i, (x, y, _) in enumerate(self.sparkles):
+            size = self._sparkle(i)
+            if size:
+                pygame.draw.circle(surf, (255, 250, 210), (x, y), size)
         self.hover = self._spot_at(self.app.mouse)
         # the sign on the wall
         logo = ui.logo(230)
@@ -486,10 +564,12 @@ class Lobby(ui.Scene):
             patch, at = louie_eyes(look)
             surf.blit(patch, at)
         self._cashier_sign(surf, t)
-        draw_fan(surf, t)
+        slow = self._tick() / C.FLOOR_FPS
+        draw_fan(surf, slow)
         tx, ty = people.cigar_tip(300, 250)
-        people.smoke(surf, BOSS_ORIGIN[0] + tx * BOSS_SCALE, BOSS_ORIGIN[1] + ty * BOSS_SCALE, t)
-        surf.blit(cage_front(), (0, 0))
+        people.smoke(surf, BOSS_ORIGIN[0] + tx * BOSS_SCALE, BOSS_ORIGIN[1] + ty * BOSS_SCALE,
+                     slow)
+        surf.blit(*cage_front())
         if self.hover == "bingo":
             ui.glow(surf, DOOR.union(DOOR_SIGN), (255, 240, 140), spread=20, radius=16,
                     strength=150)
@@ -508,11 +588,14 @@ class Lobby(ui.Scene):
         self.draw_buttons(surf)
 
     def _cashier_sign(self, surf, t):
-        sign = pygame.Rect(CAGE.x + 20, CAGE.y - 100, CAGE.w - 40, 84)
+        sign = CASHIER_SIGN
         hover = self.hover == "cashier"
         if hover:
             ui.glow(surf, CAGE.union(sign), (255, 240, 140), spread=22, radius=20, strength=150)
-        surf.blit(gfx.round_grad(sign.size, [(0, (40, 150, 85)), (1, (10, 80, 40))], 16), sign)
+        if not surf.get_clip().colliderect(sign):
+            return
+        surf.blit(gfx.kept(gfx.round_grad, sign.size, [(0, (40, 150, 85)), (1, (10, 80, 40))], 16),
+                  sign)
         pygame.draw.rect(surf, C.GOLD, sign, 4, border_radius=16)
         ui.bulbs(surf, sign.inflate(-10, -10), t, spacing=26, r=4)
         ui.text(surf, "CASHIER", 50, C.GOLD, center=sign.center, outline=2,
@@ -521,24 +604,35 @@ class Lobby(ui.Scene):
     # ------------------------------------------------------------------
     def _machine(self, surf, kind, label, color, r, t, hover):
         cab = self._cab(kind, label, color)
+        clip = surf.get_clip()
+        if not clip.colliderect(r.inflate(100, 60)):
+            return
         gfx.draw_shadow(surf, pygame.Rect(r.x - 6, r.bottom - 26, r.w + 12, 34), 16, 20, 170,
                         (0, 0), ellipse=True)
         if hover:
             ui.glow(surf, r, (255, 240, 140), spread=24, radius=30, strength=150)
         surf.blit(cab["surf"], r)
         scr = cab["screen"].move(r.topleft)
-        pygame.draw.rect(surf, (20, 40, 70), scr, border_radius=8)
-        if kind == "poker":
-            self._screen_poker(surf, scr, t)
-        elif kind == "keno":
-            self._screen_keno(surf, scr, t)
-        else:
-            self._screen_slots(surf, scr, t)
-        lit = int(t * 1.5 + r.x) % 4
-        cabinets.draw_overlay(surf, cab, r.topleft, t, lit_index=lit)
+        if clip.colliderect(scr):
+            self._screen(surf, kind, scr, cab, r, t)
+        cabinets.draw_deck(surf, cab, r.topleft, self._lit(r, t))
         if cab.get("handle"):
-            pull = max(0.0, math.sin(t * 0.65)) ** 12
-            cabinets.draw_handle(surf, cab, r.topleft, t, pull)
+            cabinets.draw_handle(surf, cab, r.topleft, t, self._pull(t))
+
+    def _screen(self, surf, kind, scr, cab, r, t):
+        """A machine's little screen, kept as a finished picture once it has been drawn."""
+        key = (kind, self._blink(kind, t), self.hover == kind, C.CABINET_STYLE,
+               self.app.bank.prefs.get("deck_style", 0) if kind == "poker" else 0)
+        if key in self.screens:
+            surf.blit(self.screens[key], scr)
+            return
+        pygame.draw.rect(surf, (20, 40, 70), scr, border_radius=8)
+        draw = {"poker": self._screen_poker, "keno": self._screen_keno,
+                "slots": self._screen_slots}[kind]
+        draw(surf, scr, t)
+        cabinets.draw_glass(surf, cab, r.topleft)
+        if surf.get_clip().contains(scr):
+            self.screens[key] = surf.subsurface(scr).copy()
 
     def _screen_poker(self, surf, s, t):
         style = self.app.bank.prefs.get("deck_style", 0)

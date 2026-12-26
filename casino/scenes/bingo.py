@@ -27,10 +27,26 @@ def cell_rect(card_i, r, c):
     return pygame.Rect(x + 8 + c * CELL, y + HEAD + 6 + r * CELL, CELL - 4, CELL - 4)
 
 
+# The board's rows fit inside the gold border with room to spare at the bottom, so the
+# border never shows between the numbers.
+BOARD_CW, BOARD_CH, BOARD_GAP = 54, 41, 3
+BOARD_TOP = BOARD.y + (BOARD.h - (5 * BOARD_CH + 4 * BOARD_GAP)) // 2
+
+
+def board_rect(n):
+    """Where a number sits on the board of called balls."""
+    row, k = divmod(n - 1, 15)
+    return pygame.Rect(BOARD.x + 62 + k * BOARD_CW, BOARD_TOP + row * (BOARD_CH + BOARD_GAP),
+                       BOARD_CW - 4, BOARD_CH)
+
+
 class BingoScene(ui.Scene):
     title = "Bingo Hall"
     SCREEN = pygame.Rect(22, 106, 1556, 752)
+    BALL = pygame.Rect(676, 374, 300, 420)
+    PAYS = pygame.Rect(992, 374, 566, 420)
     glass_rects = (SCREEN,)
+    unseen = ("timer", "flash", "shown")
 
     def __init__(self, app):
         super().__init__(app)
@@ -180,6 +196,21 @@ class BingoScene(ui.Scene):
                 self._finish()
 
     # ------------------------------------------------------------------ drawing
+    def moment(self):
+        return bool(self.win) and int(self.flash * 2) % 2
+
+    def parts(self):
+        parts = super().parts()
+        parts["ball"] = (self.shown, self.BALL)
+        if self.shown:
+            n = self.balls[self.shown - 1]
+            parts["board"] = (self.shown, board_rect(n).inflate(8, 8))
+            for i in range(self.n_cards):       # the square this ball marks on each card
+                for r in range(5):
+                    if n in self.cards[i][r]:
+                        parts[f"card {i}"] = (n, cell_rect(i, r, self.cards[i][r].index(n)))
+        return parts
+
     def draw(self, surf):
         surf.blit(cabinets.machine_front(C.CABINET_STYLE, THEME, [self.SCREEN],
                                          (0, 872, C.WIDTH, C.HEIGHT - 872),
@@ -210,10 +241,14 @@ class BingoScene(ui.Scene):
     def _draw_card(self, surf, i, called):
         x, y = CARD_POS[i]
         r = pygame.Rect(x, y, CARD_W, CARD_H)
+        clip = surf.get_clip()
+        if not clip.colliderect(r.inflate(40, 40)):
+            return
         active = i < self.n_cards
         col = CARD_COLORS[i]
         gfx.draw_shadow(surf, r, 14, 10, 120, (4, 8))
-        surf.blit(gfx.round_grad(r.size, [(0, ui.lighten(col, 30)), (1, ui.darken(col, 40))], 14), r)
+        surf.blit(gfx.kept(gfx.round_grad, r.size,
+                           [(0, ui.lighten(col, 30)), (1, ui.darken(col, 40))], 14), r)
         for k, ch in enumerate(B.LETTERS):
             ui.text(surf, ch, 34, C.WHITE, center=(x + 8 + k * CELL + CELL // 2 - 2, y + 24),
                     outline=2, outline_color=ui.darken(col, 70))
@@ -225,6 +260,8 @@ class BingoScene(ui.Scene):
         for rr in range(5):
             for cc in range(5):
                 cr = cell_rect(i, rr, cc)
+                if not clip.colliderect(cr.inflate(8, 8)):
+                    continue
                 n = card[rr][cc]
                 pygame.draw.rect(surf, (255, 250, 235), cr, border_radius=8)
                 daubed = active and (n == B.FREE or n in called) and \
@@ -241,9 +278,7 @@ class BingoScene(ui.Scene):
                 if (rr, cc) in win_sq and glow_on:
                     pygame.draw.rect(surf, (255, 225, 60), cr.inflate(4, 4), 5, border_radius=10)
         if not active:
-            shade = pygame.Surface(r.size, pygame.SRCALPHA)
-            pygame.draw.rect(shade, (20, 10, 30, 220), shade.get_rect(), border_radius=14)
-            surf.blit(shade, r)
+            ui.panel(surf, r, color=(20, 10, 30), border=None, radius=14, alpha=220)
             ui.wrap_text(surf, "Touch CARDS to add this card", 30, (230, 220, 240), r.inflate(-30, 0))
         elif self.results and i < len(self.results) and self.results[i][2]:
             name, _, pay = self.results[i]
@@ -253,21 +288,21 @@ class BingoScene(ui.Scene):
             ui.fit_text(surf, f"{name.title()}  +{ui.fmt(pay)}", 28, C.WHITE, tag)
 
     def _draw_board(self, surf, called):
+        clip = surf.get_clip()
+        if not clip.colliderect(BOARD):
+            return
         ui.panel(surf, BOARD, color=(15, 8, 35), border=C.GOLD, radius=14, alpha=240)
         last = self.balls[self.shown - 1] if self.shown else None
-        # Rows fit inside the gold border with room to spare at the bottom, so the
-        # border never shows between the numbers.
-        cw, ch, gap = 54, 41, 3
-        top = BOARD.y + (BOARD.h - (5 * ch + 4 * gap)) // 2
         for row in range(5):
-            y = top + row * (ch + gap)
-            lab = pygame.Rect(BOARD.x + 10, y, 46, ch)
+            lab = pygame.Rect(BOARD.x + 10, BOARD_TOP + row * (BOARD_CH + BOARD_GAP), 46, BOARD_CH)
             pygame.draw.rect(surf, LETTER_COLORS[row], lab, border_radius=8)
             ui.text(surf, B.LETTERS[row], 30, (20, 20, 30) if row == 2 else C.WHITE,
                     center=lab.center, shadow=False)
             for k in range(15):
                 n = row * 15 + k + 1
-                cr = pygame.Rect(BOARD.x + 62 + k * cw, y, cw - 4, ch)
+                cr = board_rect(n)
+                if not clip.colliderect(cr.inflate(8, 8)):
+                    continue
                 on = n in called
                 pygame.draw.rect(surf, (255, 205, 60) if on else (55, 45, 85), cr, border_radius=6)
                 if n == last:
@@ -276,7 +311,9 @@ class BingoScene(ui.Scene):
                         shadow=False)
 
     def _draw_ball(self, surf):
-        area = pygame.Rect(676, 374, 300, 420)
+        area = self.BALL
+        if not surf.get_clip().colliderect(area):
+            return
         ui.panel(surf, area, color=(15, 8, 35), border=C.GOLD, radius=14, alpha=240)
         cx, cy = area.centerx, area.y + 160
         if self.shown:
@@ -297,7 +334,9 @@ class BingoScene(ui.Scene):
             ui.text(surf, "ARE CALLED", 26, (255, 220, 160), center=(cx, area.bottom - 70))
 
     def _draw_pays(self, surf):
-        area = pygame.Rect(992, 374, 566, 420)
+        area = self.PAYS
+        if not surf.get_clip().colliderect(area):
+            return
         ui.panel(surf, area, color=(15, 8, 35), border=C.GOLD, radius=14, alpha=240)
         ui.text(surf, "PAYS FOR EACH CARD", 30, C.GOLD, center=(area.centerx, area.y + 30))
         best = {r[0] for r in self.results if r[2]}

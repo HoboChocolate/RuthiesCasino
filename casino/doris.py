@@ -555,6 +555,14 @@ def cigarette_tip(height, facing):
     return facing * 72 * k, -232 * k
 
 
+def area(look, x, y_feet, height, i, facing=1, drink=False):
+    """The part of the screen that draw() covers, her shadow included."""
+    fx, fy = foot_offset(height, facing)
+    r = frame(look, i, height, facing, drink).get_rect(topleft=(x - fx, y_feet - fy))
+    w = int(height * 1.2)
+    return r.union(pygame.Rect(x - facing * int(height * 0.08) - w // 2, y_feet - 30, w, 60))
+
+
 def draw(surf, look, x, y_feet, height, i, facing=1, shadow=True, drink=False):
     img = frame(look, i, height, facing, drink)
     fx, fy = foot_offset(height, facing)

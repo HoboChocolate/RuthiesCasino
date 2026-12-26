@@ -11,6 +11,7 @@ TICKET_SECS = 20        # how long the cash-out ticket stays up if nobody touche
 
 class Cashier(ui.Scene):
     title = "Cashier"
+    unseen = ("ticket_time",)
 
     def __init__(self, app):
         super().__init__(app)
@@ -120,9 +121,7 @@ class Cashier(ui.Scene):
             self._draw_ticket(surf)
 
     def _draw_ticket(self, surf):
-        shade = pygame.Surface((C.WIDTH, C.HEIGHT), pygame.SRCALPHA)
-        shade.fill((0, 0, 0, 195))
-        surf.blit(shade, (0, 0))
+        ui.shade(surf, 195)
         self.ticket.draw(surf, (C.WIDTH // 2, C.HEIGHT // 2 + 10))
         ui.text(surf, "Thanks for playing! Touch to put your ticket away.", 34, C.WHITE,
                 center=(C.WIDTH // 2, C.HEIGHT // 2 + 330))

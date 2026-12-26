@@ -5,6 +5,19 @@ Everything here is drawn once and cached by the caller, so it costs nothing per 
 import pygame
 
 
+_kept = {}
+
+
+def kept(make, *args, **kw):
+    """make(*args, **kw), drawn once and then remembered. Don't draw on the result."""
+    key = (make, repr(args), repr(kw))
+    if key not in _kept:
+        if len(_kept) > 400:
+            _kept.clear()
+        _kept[key] = make(*args, **kw)
+    return _kept[key]
+
+
 def lerp(a, b, t):
     return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(len(a)))
 
@@ -102,6 +115,13 @@ def glow_spot(radius, color, alpha=160):
         a = int(alpha * (1 - t) ** 1.6)
         pygame.draw.circle(s, (*color[:3], a), (radius, radius), int(radius * t))
     return s
+
+
+def puff(r, color, alpha):
+    """A little round cloud of smoke. It sits r pixels up and left of its middle."""
+    p = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
+    pygame.draw.circle(p, (*color, alpha), (r + 1, r + 1), r)
+    return p
 
 
 def chrome_stops(base=(200, 205, 215)):
