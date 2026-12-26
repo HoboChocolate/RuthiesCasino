@@ -196,8 +196,8 @@ class Button:
                 base = lighten(base, 25)
             elif state == "lit":
                 base = lighten(base, 45)
-            self._cache[key] = gfx.glossy_button(self.rect.size, base, radius=self._radius(),
-                                                 pressed=state == "down", dim=state == "off")
+            self._cache[key] = gfx.fancy_button(self.rect.size, base, radius=self._radius(),
+                                                pressed=state == "down", dim=state == "off")
         return self._cache[key]
 
     def _radius(self):
@@ -235,15 +235,28 @@ class Button:
             surf.blit(g, (r.x + gx, r.y + gy))
         surf.blit(self._face(state), r)
         if hover:
-            pygame.draw.rect(surf, (255, 255, 255), r, 2, border_radius=self._radius())
+            pygame.draw.rect(surf, (255, 255, 255), r, 3, border_radius=self._radius())
         tc = self.text_color if self.enabled else (215, 215, 220)
         if self.sub:
-            top = pygame.Rect(r.x + 6, r.y + 4, r.w - 12, r.h * 0.6)
-            fit_text(surf, self.label, self.size, tc, top)
-            bot = pygame.Rect(r.x + 6, r.y + r.h * 0.55, r.w - 12, r.h * 0.4)
-            fit_text(surf, self.sub, int(self.size * 0.55), tc, bot, kind="bold")
+            top = pygame.Rect(r.x + 11, r.y + 4, r.w - 22, r.h * 0.6)
+            words = fit_text(surf, self.label, self.size, tc, top)
+            bot = pygame.Rect(r.x + 11, r.y + r.h * 0.55, r.w - 22, r.h * 0.4)
+            words = words.union(fit_text(surf, self.sub, int(self.size * 0.55), tc, bot,
+                                         kind="bold"))
         else:
-            fit_text(surf, self.label, self.size, tc, r.inflate(-12, 0))
+            words = fit_text(surf, self.label, self.size, tc, r.inflate(-22, 0))
+        self._studs(surf, r, words)
+
+    def _studs(self, surf, r, words):
+        """Gold diamonds at the ends of a wide button, where the words leave room."""
+        from . import gfx
+        size = max(7, r.h // 11)
+        inset = 22 + size
+        if r.w < 280 or words.left - r.left < inset + size + 12:
+            return
+        img = gfx.stud(size, not self.enabled)
+        for x in (r.left + inset, r.right - inset):
+            surf.blit(img, img.get_rect(center=(x, r.centery)))
 
     def handle(self, ev, sounds=None):
         """Returns True if the event was used by this button."""

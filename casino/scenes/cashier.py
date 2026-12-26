@@ -3,7 +3,10 @@ import pygame
 
 from .. import config as C
 from .. import ui
+from ..ticket import Ticket
 from .lobby import floor_background
+
+TICKET_SECS = 20        # how long the cash-out ticket stays up if nobody touches it
 
 
 class Cashier(ui.Scene):
@@ -13,8 +16,8 @@ class Cashier(ui.Scene):
         super().__init__(app)
         self.bg = floor_background()
         self.confirm = False
-        self.voucher = 0
-        self.voucher_time = 0
+        self.ticket = None
+        self.ticket_time = 0
         green = (25, 150, 75)
         self.buy_buttons = []
         for i, amt in enumerate([100, 500, 1000, 5000]):
@@ -41,6 +44,7 @@ class Cashier(ui.Scene):
 
     def enter(self):
         self.confirm = False
+        self.ticket = None
         self._sync()
 
     def buy(self, amt):
@@ -57,15 +61,18 @@ class Cashier(ui.Scene):
         self._sync()
 
     def cashout(self):
-        self.voucher = self.app.bank.cash_out()
-        self.voucher_time = 6.0
+        bank = self.app.bank
+        self.ticket = Ticket(bank.cash_out(), bank.name)
+        self.ticket_time = TICKET_SECS
         self.app.status.shown = 0
         self.app.sounds.play("bigwin")
         self.confirm = False
         self._sync()
 
     def update(self, dt):
-        self.voucher_time = max(0, self.voucher_time - dt)
+        self.ticket_time = max(0, self.ticket_time - dt)
+        if not self.ticket_time:
+            self.ticket = None
         self.b_cashout.enabled = self.app.bank.credits > 0
 
     def draw(self, surf):
@@ -109,28 +116,20 @@ class Cashier(ui.Scene):
         self.draw_buttons(surf)
         if self.confirm:
             ui.text(surf, "Cash out all credits?", 34, C.WHITE, center=(405, 742))
-        if self.voucher_time > 0:
-            self._draw_voucher(surf)
+        if self.ticket:
+            self._draw_ticket(surf)
 
-    def _draw_voucher(self, surf):
-        r = pygame.Rect(0, 0, 760, 380)
-        r.center = (C.WIDTH // 2, C.HEIGHT // 2 + 30)
+    def _draw_ticket(self, surf):
         shade = pygame.Surface((C.WIDTH, C.HEIGHT), pygame.SRCALPHA)
-        shade.fill((0, 0, 0, 140))
+        shade.fill((0, 0, 0, 195))
         surf.blit(shade, (0, 0))
-        pygame.draw.rect(surf, (255, 255, 240), r, border_radius=12)
-        pygame.draw.rect(surf, (40, 140, 70), r.inflate(-24, -24), 4, border_radius=8)
-        ui.text(surf, "CASH OUT VOUCHER", 50, (40, 140, 70), center=(r.centerx, r.y + 70),
-                kind="serif", shadow=False)
-        ui.text(surf, "Ruthie's Casino", 30, (90, 60, 20), center=(r.centerx, r.y + 130),
-                shadow=False)
-        ui.text(surf, f"{ui.fmt(self.voucher)} CREDITS", 64, (20, 20, 20),
-                center=(r.centerx, r.y + 215), shadow=False)
-        ui.text(surf, "Thanks for playing! Come back soon!", 30, (90, 60, 20),
-                center=(r.centerx, r.y + 300), shadow=False)
+        self.ticket.draw(surf, (C.WIDTH // 2, C.HEIGHT // 2 + 10))
+        ui.text(surf, "Thanks for playing! Touch to put your ticket away.", 34, C.WHITE,
+                center=(C.WIDTH // 2, C.HEIGHT // 2 + 330))
 
     def handle(self, ev):
-        if self.voucher_time > 0 and ev.type == pygame.MOUSEBUTTONUP:
-            self.voucher_time = 0
+        if self.ticket:                 # nothing behind the ticket can be touched
+            if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+                self.ticket = None
             return True
         return super().handle(ev)
