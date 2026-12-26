@@ -3,7 +3,6 @@ import pygame
 
 from . import config as C
 from . import ui
-from .players import _shade
 
 STEP = 10                       # how far one touch of - or + moves a slider
 
@@ -153,7 +152,7 @@ class SoundMenu:
         return True  # nothing behind the box can be touched
 
     def draw(self, surf, mouse):
-        _shade(surf)
+        ui.shade(surf, 170)
         ui.panel(surf, self.box, color=(40, 15, 60), border=C.GOLD, radius=30, alpha=250, width=5)
         ui.text(surf, "Sound", 64, C.GOLD, center=(self.box.centerx, self.box.y + 62),
                 kind="serif", outline=2, outline_color=(90, 30, 0))
